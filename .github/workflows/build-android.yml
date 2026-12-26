@@ -1,230 +1,78 @@
 
-name: Осушитель — распаковка и сборка APK
+name: Осушитель 1.2 — Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
-    paths:
-      - "osushitel_godot_1_1.zip"
-      - ".github/workflows/build-android.yml"
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Распаковка и сборка Android APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    name: Build Android APK
+    runs-on: ubuntu-22.04
 
     steps:
-      - name: Получить репозиторий
+      - name: Скачать исходники
         uses: actions/checkout@v4
 
-      - name: Распаковать проект 1.1
-        id: extract
-        shell: bash
-        run: |
-          set -e
+      - name: Установить Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
 
-          ZIP="$GITHUB_WORKSPACE/osushitel_godot_1_1.zip"
-          TARGET="$GITHUB_WORKSPACE/_osushitel_v1_1"
+      - name: Проверить проект
+        run: godot --headless --path . --editor --quit
 
-          if [ ! -f "$ZIP" ]; then
-            echo "Не найден архив osushitel_godot_1_1.zip"
-            exit 1
-          fi
-
-          mkdir -p "$TARGET"
-          unzip -oq "$ZIP" -d "$TARGET"
-
-          PROJECT_FILE=$(find "$TARGET" -name project.godot -print -quit)
-
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "В архиве не найден project.godot"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          RELATIVE_DIR="${PROJECT_DIR#"$GITHUB_WORKSPACE"/}"
-
-          echo "project_dir=$RELATIVE_DIR" >> "$GITHUB_OUTPUT"
-
-          echo "Проект найден: $PROJECT_DIR"
-
-      - name: Установить Java 17
+      - name: Установить Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Установить Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-34 build-tools;34.0.0 cmdline-tools;latest cmake;3.10.2.4988404 ndk;23.2.8568313"
+        uses: android-actions/setup-android@v3
 
-      - name: Настроить Godot и Android SDK
-        env:
-          PROJECT_DIR: ${{ steps.extract.outputs.project_dir }}
-        shell: bash
+      - name: Настроить Android SDK
         run: |
-          set -e
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          yes | sdkmanager --licenses
 
-          echo "JAVA_HOME=$JAVA_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
-          mkdir -p "$HOME/.config/godot"
-
-          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
-          [gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          EOF
-
-          echo "Пути Java и Android SDK настроены."
-
-      - name: Исправить настройки проекта
-        env:
-          PROJECT_DIR: ${{ steps.extract.outputs.project_dir }}
-        shell: bash
+      - name: Скачать Android export templates
         run: |
-          set -e
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
+          unzip -q templates.tpz -d templates
+          cp -r templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          ls -la ~/.local/share/godot/export_templates/4.3.stable/
 
-          python3 - "$PROJECT_DIR/project.godot" "$PROJECT_DIR/export_presets.cfg" <<'PY'
-          import sys
-          import re
-
-          project_path, preset_path = sys.argv[1:3]
-
-          # Включаем обязательное для Android сжатие ETC2/ASTC.
-          with open(project_path, "r", encoding="utf-8") as f:
-              lines = f.read().splitlines()
-
-          section_start = None
-          section_end = len(lines)
-
-          for i, line in enumerate(lines):
-              if line.strip() == "[rendering]":
-                  section_start = i
-                  for j in range(i + 1, len(lines)):
-                      if lines[j].strip().startswith("[") and lines[j].strip().endswith("]"):
-                          section_end = j
-                          break
-                  break
-
-          setting = "textures/vram_compression/import_etc2_astc=true"
-
-          if section_start is None:
-              lines.extend(["", "[rendering]", setting])
-          else:
-              lines = [
-                  line for line in lines
-                  if not line.strip().startswith(
-                      "textures/vram_compression/import_etc2_astc="
-                  )
-              ]
-
-              # Повторно находим конец секции после удаления старой настройки.
-              section_start = next(
-                  i for i, line in enumerate(lines)
-                  if line.strip() == "[rendering]"
-              )
-
-              section_end = len(lines)
-              for j in range(section_start + 1, len(lines)):
-                  if lines[j].strip().startswith("[") and lines[j].strip().endswith("]"):
-                      section_end = j
-                      break
-
-              lines.insert(section_end, setting)
-
-          with open(project_path, "w", encoding="utf-8") as f:
-              f.write("\n".join(lines) + "\n")
-
-          # Удаляем переопределения SDK, несовместимые с текущим пресетом.
-          with open(preset_path, "r", encoding="utf-8") as f:
-              preset_lines = f.readlines()
-
-          preset_lines = [
-              line for line in preset_lines
-              if not re.match(
-                  r"^\s*gradle_build/(min_sdk|target_sdk)\s*=",
-                  line
-              )
-          ]
-
-          with open(preset_path, "w", encoding="utf-8") as f:
-              f.writelines(preset_lines)
-
-          print("ETC2/ASTC включён.")
-          print("Конфликтующие настройки SDK удалены.")
-          PY
-
-      - name: Создать временный ключ подписи
+      - name: Создать debug keystore
         run: |
-          set -e
-
-          mkdir -p "$RUNNER_TEMP/android"
-
           keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/android/osushitel-debug.keystore" \
-            -storepass android \
+            -keystore debug.keystore \
             -alias androiddebugkey \
-            -keypass android \
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
+            -storepass android \
+            -keypass android \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Импортировать ресурсы
+        run: godot --headless --path . --editor --import
+
       - name: Собрать APK
-        uses: firebelley/godot-export@v8.0.0
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/android/osushitel-debug.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
-        with:
-          godot_executable_download_url: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          godot_export_templates_download_url: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
-          relative_project_path: ./${{ steps.extract.outputs.project_dir }}
-          use_preset_export_path: true
-          presets_to_export: Android
-          verbose: true
-
-      - name: Проверить и подготовить APK
-        shell: bash
         run: |
-          set -e
-
           mkdir -p build
+          godot --headless --path . --export-debug "Android" build/Osushitel-1.2.apk
 
-          APK=$(find \
-            "$HOME/.local/share/godot/builds" \
-            "$GITHUB_WORKSPACE/_osushitel_v1_1" \
-            -type f -name "*.apk" -print -quit 2>/dev/null || true)
-
-          if [ -z "$APK" ]; then
-            echo "APK не найден после экспорта!"
-            exit 1
-          fi
-
-          cp "$APK" build/osushitel-1.1.apk
-
-          if [ ! -s build/osushitel-1.1.apk ]; then
-            echo "APK пустой!"
-            exit 1
-          fi
-
-          echo "APK успешно создан:"
-          ls -lh build/osushitel-1.1.apk
-
-      - name: Загрузить APK
+      - name: Сохранить APK
         uses: actions/upload-artifact@v4
         with:
-          name: Osushitel-1.1-Android
-          path: build/osushitel-1.1.apk
+          name: Osushitel-1.2-APK
+          path: build/Osushitel-1.2.apk
           if-no-files-found: error
-          retention-days: 14
