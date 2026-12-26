@@ -79,10 +79,26 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Распаковать проект
+        shell: bash
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/_osushitel_v1_1"
           ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -iname "osushitel_godot_1_1.zip" -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "ZIP проекта не найден!"
+            exit 1
+          fi
+
+          mkdir -p "$GITHUB_WORKSPACE/_osushitel_v1_1"
           unzip -oq "$ZIP" -d "$GITHUB_WORKSPACE/_osushitel_v1_1"
+
+          PROJECT_FILE=$(find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name project.godot -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "project.godot не найден!"
+            exit 1
+          fi
+
+          echo "Проект найден: $PROJECT_FILE"
 
       - name: Установить Java 17
         uses: actions/setup-java@v4
@@ -93,13 +109,15 @@ jobs:
       - name: Установить Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0 cmdline-tools;latest cmake;3.10.2.4988404 ndk;23.2.8568313"
 
-      - name: Создать debug-keystore
+      - name: Создать временный ключ подписи
+        shell: bash
         run: |
-          mkdir -p "$HOME/.android"
+          mkdir -p "$RUNNER_TEMP/android"
+
           keytool -genkeypair -v \
-            -keystore "$HOME/.android/debug.keystore" \
+            -keystore "$RUNNER_TEMP/android/osushitel-debug.keystore" \
             -storepass android \
             -alias androiddebugkey \
             -keypass android \
@@ -108,7 +126,12 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Исправить настройки Android SDK
+          test -s "$RUNNER_TEMP/android/osushitel-debug.keystore"
+
+          echo "Ключ подписи создан."
+
+      - name: Проверить и подготовить Android preset
+        shell: bash
         run: |
           PRESET=$(find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name export_presets.cfg -print -quit)
 
@@ -129,18 +152,26 @@ jobs:
               line for line in lines
               if not any(
                   key in line.lower()
-                  for key in ("min_sdk", "target_sdk")
+                  for key in ("gradle_build/min_sdk", "gradle_build/target_sdk")
               )
           ]
 
           with open(path, "w", encoding="utf-8") as f:
               f.writelines(filtered)
 
-          print("Конфликтующие переопределения SDK удалены.")
+          print("Настройки Min SDK и Target SDK проверены.")
           PY
+
+          grep -q 'name="Android"' "$PRESET"
+
+          echo "Android preset найден."
 
       - name: Экспортировать APK
         uses: firebelley/godot-export@v8.0.0
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/android/osushitel-debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         with:
           godot_executable_download_url: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           godot_export_templates_download_url: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
@@ -150,12 +181,22 @@ jobs:
           verbose: true
 
       - name: Проверить APK
+        shell: bash
         run: |
-          find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name "*.apk" -type f
           APK=$(find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name "*.apk" -type f -print -quit)
-          test -n "$APK"
-          test -s "$APK"
-          echo "APK готов: $APK"
+
+          if [ -z "$APK" ]; then
+            echo "APK не найден!"
+            exit 1
+          fi
+
+          if [ ! -s "$APK" ]; then
+            echo "APK пустой!"
+            exit 1
+          fi
+
+          echo "APK успешно создан: $APK"
+          ls -lh "$APK"
 
       - name: Загрузить APK
         uses: actions/upload-artifact@v4
