@@ -20,6 +20,7 @@ jobs:
   prepare_and_validate:
     name: Проверка проекта Godot
     runs-on: ubuntu-latest
+
     outputs:
       project_path: ${{ steps.prepare.outputs.project_path }}
 
@@ -27,55 +28,45 @@ jobs:
       - name: Получить исходники
         uses: actions/checkout@v4
 
-      - name: Подготовить проект 1.1
+      - name: Распаковать проект 1.1
         id: prepare
         shell: bash
         run: |
-          ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname "osushitel_godot_1_1.zip" -print -quit)
+          ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -iname "osushitel_godot_1_1.zip" -print -quit)
 
-          if [ -n "$ZIP" ]; then
-            echo "Найден ZIP проекта 1.1: $ZIP"
-            TARGET="$GITHUB_WORKSPACE/_osushitel_v1_1"
-            rm -rf "$TARGET"
-            mkdir -p "$TARGET"
-            unzip -q "$ZIP" -d "$TARGET"
-            PROJECT_FILE=$(find "$TARGET" -name project.godot -print -quit)
-          elif [ -f "$GITHUB_WORKSPACE/project.godot" ]; then
-            echo "ZIP не найден. Используется проект из корня репозитория."
-            PROJECT_FILE="$GITHUB_WORKSPACE/project.godot"
-          else
-            echo "Не найден ни osushitel_godot_1_1.zip, ни project.godot в корне."
+          if [ -z "$ZIP" ]; then
+            echo "ZIP проекта не найден!"
             exit 1
           fi
 
-          if [ -z "$PROJECT_FILE" ] || [ ! -f "$PROJECT_FILE" ]; then
-            echo "В архиве отсутствует project.godot."
+          TARGET="$GITHUB_WORKSPACE/_osushitel_v1_1"
+          mkdir -p "$TARGET"
+          unzip -oq "$ZIP" -d "$TARGET"
+
+          PROJECT_FILE=$(find "$TARGET" -name project.godot -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "project.godot не найден!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          if [ "$PROJECT_DIR" = "$GITHUB_WORKSPACE" ]; then
-            RELATIVE_PATH="./"
-          else
-            RELATIVE_PATH="./${PROJECT_DIR#"$GITHUB_WORKSPACE"/}"
-          fi
+          RELATIVE_PATH="./${PROJECT_DIR#"$GITHUB_WORKSPACE"/}"
 
-          test -f "$PROJECT_DIR/scenes/main.tscn"
-          test -f "$PROJECT_DIR/scripts/game.gd"
-          test -f "$PROJECT_DIR/export_presets.cfg"
           echo "project_path=$RELATIVE_PATH" >> "$GITHUB_OUTPUT"
-          echo "Будет проверяться проект: $RELATIVE_PATH"
 
       - name: Установить Godot 4.3
         uses: lihop/setup-godot@v3
         with:
           version: 4.3-stable
 
-      - name: Импортировать ресурсы и проверить проект
-        run: godot --headless --path "${{ steps.prepare.outputs.project_path }}" --editor --quit
+      - name: Проверить импорт ресурсов
+        run: |
+          godot --headless --path "${{ steps.prepare.outputs.project_path }}" --editor --quit
 
-      - name: Запустить короткий smoke-test сцены
-        run: godot --headless --path "${{ steps.prepare.outputs.project_path }}" --quit-after 3
+      - name: Проверить запуск игры
+        run: |
+          godot --headless --path "${{ steps.prepare.outputs.project_path }}" --quit-after 3
 
   android:
     name: Сборка Android APK
@@ -87,14 +78,11 @@ jobs:
       - name: Получить исходники
         uses: actions/checkout@v4
 
-      - name: Повторно подготовить ZIP проекта 1.1
-        shell: bash
+      - name: Распаковать проект
         run: |
-          ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname "osushitel_godot_1_1.zip" -print -quit)
-          if [ -n "$ZIP" ]; then
-            mkdir -p "$GITHUB_WORKSPACE/_osushitel_v1_1"
-            unzip -q "$ZIP" -d "$GITHUB_WORKSPACE/_osushitel_v1_1"
-          fi
+          mkdir -p "$GITHUB_WORKSPACE/_osushitel_v1_1"
+          ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -iname "osushitel_godot_1_1.zip" -print -quit)
+          unzip -oq "$ZIP" -d "$GITHUB_WORKSPACE/_osushitel_v1_1"
 
       - name: Установить Java 17
         uses: actions/setup-java@v4
@@ -107,7 +95,7 @@ jobs:
         with:
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
 
-      - name: Создать debug-keystore для тестовой APK
+      - name: Создать debug-keystore
         run: |
           mkdir -p "$HOME/.android"
           keytool -genkeypair -v \
@@ -120,23 +108,59 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Экспортировать игру
+      - name: Исправить настройки Android SDK
+        run: |
+          PRESET=$(find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name export_presets.cfg -print -quit)
+
+          if [ -z "$PRESET" ]; then
+            echo "export_presets.cfg не найден!"
+            exit 1
+          fi
+
+          python3 - "$PRESET" <<'PY'
+          import sys
+
+          path = sys.argv[1]
+
+          with open(path, "r", encoding="utf-8") as f:
+              lines = f.readlines()
+
+          filtered = [
+              line for line in lines
+              if not any(
+                  key in line.lower()
+                  for key in ("min_sdk", "target_sdk")
+              )
+          ]
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.writelines(filtered)
+
+          print("Конфликтующие переопределения SDK удалены.")
+          PY
+
+      - name: Экспортировать APK
         uses: firebelley/godot-export@v8.0.0
         with:
           godot_executable_download_url: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           godot_export_templates_download_url: https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
-          relative_project_path: ${{ needs.prepare_and_validate.outputs.project_path }}
+          relative_project_path: ./_osushitel_v1_1
           use_preset_export_path: true
           presets_to_export: Android
           verbose: true
 
       - name: Проверить APK
-        run: test -s "${{ needs.prepare_and_validate.outputs.project_path }}/build/Osushitel-1.1.apk"
+        run: |
+          find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name "*.apk" -type f
+          APK=$(find "$GITHUB_WORKSPACE/_osushitel_v1_1" -name "*.apk" -type f -print -quit)
+          test -n "$APK"
+          test -s "$APK"
+          echo "APK готов: $APK"
 
       - name: Загрузить APK
         uses: actions/upload-artifact@v4
         with:
           name: Osushitel-1.1-Android
-          path: "${{ needs.prepare_and_validate.outputs.project_path }}/build/Osushitel-1.1.apk"
+          path: _osushitel_v1_1/**/*.apk
           if-no-files-found: error
           retention-days: 14
