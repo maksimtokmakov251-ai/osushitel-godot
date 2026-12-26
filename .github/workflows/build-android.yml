@@ -35,7 +35,7 @@ jobs:
           java-version: '17'
 
       - name: Установить Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Настроить Android SDK
         run: |
