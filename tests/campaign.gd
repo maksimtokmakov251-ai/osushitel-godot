@@ -6,6 +6,7 @@ func run():
     g=load("res://scenes/main.tscn").instantiate()
     root.add_child(g)
     await process_frame
+    g._close_shop()
     for i in 2:
         if not g.at_edge():
             g.action_press()
@@ -36,7 +37,7 @@ func run():
     g.claim(true)
     assert(g.orders==1)
     g._close_shop()
-    for i in 5:
+    for i in 12:
         g.change_site(i)
         assert(g.zone==i)
         var trips=0
@@ -71,8 +72,9 @@ func run():
         print("zone ",i," trips ",trips," rem ",g.volumes[i]," cash ",g.cash," levels ",g.levels)
         assert(g.volumes[i]==0)
         var goal=g.spot(0)
-        if i>0:
+        if i>0 and i<5:
             for k in 130:g.walk(g.pos+Vector2(0,-0.1))
+        if i>=5:g.pos=goal
         for k in 1400:
             if g.nearby()>=0:break
             var next=g.pos+g.pos.direction_to(goal)*0.1

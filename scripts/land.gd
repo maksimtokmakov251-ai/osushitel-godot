@@ -94,11 +94,11 @@ func cabin(p,c,s):
     box(WOOD,p+Vector3(1.37,3.3,1)*s,Vector3(0.53,1.95,0.58)*s)
     for i in 5: box(PALE,p+Vector3(0,2.8+0.2*i,0)*s,Vector3(3.9-0.77*i,0.21,3.8)*s)
 
-func build(zone:int,levels:Array):
+func build(zone:int,levels:Array,stage=0):
     rng.seed=500+zone
-    var grass=["529439","438943","ad7648","8b9442","44877a"][zone]
-    var pine=["206343","186751","59694a","a65a25","235765"][zone]
-    var cliff=["537f87","467184","a45639","836658","49597b"][zone]
+    var grass=["529439","438943","ad7648","8b9442","44877a"][zone%5]
+    var pine=["206343","186751","59694a","a65a25","235765"][zone%5]
+    var cliff=["537f87","467184","a45639","836658","49597b"][zone%5]
     # Shoreline, mountains and staggered tree silhouettes.
     for i in 46:
         var a=i*TAU/46
@@ -110,7 +110,7 @@ func build(zone:int,levels:Array):
         var a=rng.randf_range(0,TAU)
         var t=rng.randf_range(1.12,1.5)
         var p=Vector3(40*cos(a)*t,0,-19+25*sin(a)*t)
-        if p.z>0 and absf(p.x)<22: continue
+        if p.z>0 and (absf(p.x)<22 or absf(p.z-12)<4): continue
         var h=rng.randf_range(2,8)
         if zone==2:
             piece("c",cliff,p+Vector3.UP*h*0.45,Vector3(7,h,7))
@@ -129,7 +129,7 @@ func build(zone:int,levels:Array):
         piece("p",grass,p,Vector3(0.27,rng.randf_range(0.27,0.86),0.25),Vector3(0,0,rng.randf_range(-0.45,0.45)))
         if i%4==0:piece("s",GOLD if i%8 else WHITE,p+Vector3.UP*0.25,Vector3.ONE*0.18)
     box(grass,Vector3(0,-0.16,27),Vector3(114,0.41,42))
-    box("c9a677",Vector3(0,0.053,12),Vector3(82,0.03,4))
+    box("c9a677",Vector3(0,0.053,12),Vector3(104,0.03,4))
     for i in 9:
         if (zone==0 and i in [2,3]) or zone in [2,4] or (zone==1 and i!=5):continue
         cabin(Vector3(-24+6*i,0,-46-abs(i-4)),[RED,BLUE,WOOD][i%3],0.7+0.19*(i%3))
@@ -153,7 +153,53 @@ func build(zone:int,levels:Array):
         box(DARK,Vector3(-9,10,-40),Vector3(0.13,10,0.13))
         box(RED,Vector3(-9,5,-40),Vector3(3,2,2))
     elif zone==3:
-        for i in 5: cabin(Vector3(-14+i*6,-3.6,-26-(i%2)*6),RED,1.25)
+        for i in (5 if stage==0 else 0): cabin(Vector3(-14+i*6,-3.6,-26-(i%2)*6),RED,1.25)
+    elif zone==5:
+        for x in [-12,12]:
+            for dx in [-3,3]:box(WOOD,Vector3(x+dx,6,-41),Vector3(0.65,13,0.65))
+            for y in [4,8,12]:box(RED,Vector3(x,y,-41),Vector3(7,0.48,1))
+            for y in [2,6,10]:box(PALE,Vector3(x,y,-41),Vector3(7.1,0.29,0.41),Vector3(0,0,0.57))
+            piece("c",DARK,Vector3(x,13,-41),Vector3(3.2,0.35,3.2),Vector3(PI/2,0,0))
+        box(DARK,Vector3(0,13,-41),Vector3(25,0.12,0.12))
+    elif zone==6:
+        for j in 9:
+            var h=14+cos(j*3.1)*7
+            piece("p","6a8498",Vector3(j*10-40,h,-52),Vector3(22,h*2.5,23))
+            piece("p",WHITE,Vector3(j*10-40,h*1.94,-52),Vector3(6,h*0.69,6.6))
+    elif zone==7:
+        piece("c","698b97",Vector3(-9,7,-42),Vector3(3,14,3))
+        piece("c",GLASS,Vector3(-9,14,-42),Vector3(7,3,7))
+        piece("c",WHITE,Vector3(-9,16,-42),Vector3(7.5,1,7.5))
+        for i in 3:
+            box("8aa2ac",Vector3(4+i*8,2,-44),Vector3(7,5,7))
+            box(DARK,Vector3(4+i*8,2,-40.4),Vector3(6,4.2,0.2))
+    elif zone==8:
+        for j in 14:
+            var h=rng.randf_range(8,29)
+            var p=Vector3(j*5-33,0,-45-j%2*4)
+            box("415570",p+Vector3.UP*h/2,Vector3(4.5,h,5))
+            for n in range(2,int(h),3):
+                for x in [-1,1]:box(GLASS if n%2 else GOLD,p+Vector3(x,n,2.52),Vector3(1.3,1.3,0.1))
+    elif zone==9:
+        for x in [-19,0,19]:
+            for y in range(1,13,2):piece("c",RED if y%4==1 else WHITE,Vector3(x,y,-44),Vector3(0.64,2,0.64))
+            piece("s",WHITE,Vector3(x,13,-44),Vector3(5,5,1.6),Vector3(-0.49,0.5,0))
+            box("54614a",Vector3(x,2,-43),Vector3(14,4,6))
+    elif zone==10:
+        for i in 21:
+            var p=Vector3(i*3-30,rng.randf_range(5,10),-44+rng.randf_range(-2,1))
+            piece("c",WOOD,p-Vector3.UP*5,Vector3(0.54,10,0.54))
+            for j in 7:
+                var a=j*TAU/7
+                piece("s","4eaf55",p+Vector3(1.75,0,0).rotated(Vector3.UP,a),Vector3(5,0.53,1.19),Vector3(0,a,-0.23))
+    elif zone==11:
+        for i in 4:
+            var x=i*14-21
+            box("8e3833",Vector3(x,1.8,-44),Vector3(12,3,5))
+            box(WHITE,Vector3(x+3,4,-44),Vector3(4,4,4))
+            box(BLUE,Vector3(x+3,5,-41.9),Vector3(3.8,0.8,0.3))
+            piece("c",WOOD,Vector3(x,6,-44),Vector3(0.27,12,0.27))
+            box(RED,Vector3(x+1.6,11,-44),Vector3(3.2,1.5,0.2))
     else:
         for i in 15:
             var p=Vector3(-35+i*5,4,-43)

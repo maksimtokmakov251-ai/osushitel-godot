@@ -27,7 +27,10 @@ void fragment(){
     float wavelet=abs(r-age*1.35);
     float foam=(1.0-smoothstep(0.008,0.06,wavelet))*(1.0-smoothstep(0.05,1.2,age));
     ALBEDO=mix(ALBEDO,vec3(0.81,1.0,0.98),foam);
-    ROUGHNESS = 0.34;
+    vec3 reflected=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL+vec3(wave*0.07,0.0,sin(point.x+TIME)*0.04)));
+    ALBEDO=mix(ALBEDO,mix(vec3(0.74,0.89,0.99),vec3(0.13,0.51,0.85),clamp(reflected.y,0.0,1.0)),0.13+0.35*fresnel);
+    ALPHA=0.32+0.57*smoothstep(0.0,2.4,d)+0.1*fresnel;
+    ROUGHNESS = 0.24;
     SPECULAR = 0.42;
 }
 """

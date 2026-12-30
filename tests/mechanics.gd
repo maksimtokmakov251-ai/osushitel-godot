@@ -18,7 +18,7 @@ func run():
     await process_frame
     await process_frame
     print("screen ",g.ui.size," stats ",g.stats.size," bar ",g.bar.position," action ",g.action.position)
-    for i in 6:
+    for i in 16:
         g.show_page(i)
         await process_frame
         await process_frame
@@ -73,7 +73,8 @@ func run():
     check(g.offline()>0,"offline")
     g.change_site(4)
     check(g.zone==0,"locked")
-    for i in 5:
+    g.extra.tools=63
+    for i in 12:
         g.change_site(i)
         check(g.zone==i,"zone "+str(i))
         g.volumes[i]=g.VOL[i]
@@ -84,14 +85,14 @@ func run():
         g.route()
         move()
         check(g.near_sale(),"back to shore")
-        for j in 4:
+        for j in 14:
             g.pos=g.spot(j)
             g.pier=false
             g.sync_scene()
             g.action_press()
             g.trade(j)
-        check(g.count_at(i)==4 and g.traded[i]==15,"all relics")
-    check(g.finished() and g.count_all()==20,"campaign")
+        check(g.count_at(i)==14 and g.traded[i]==16383,"all relics")
+    check(g.finished() and g.count_all()==168,"campaign")
     g.claim(false)
     g.claim(true)
     g._save_game()

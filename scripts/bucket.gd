@@ -3,6 +3,7 @@ const STEEL := "b4d6db"
 const NAVY := "123649"
 const GLOVE := "ec9238"
 var fill: MeshInstance3D
+var pour := 0.0
 var motion := 0.0
 var step := 0.0
 var drops: Array[MeshInstance3D] = []
@@ -87,3 +88,15 @@ func update_pose(delta: float, ratio: float, speed: float) -> void:
         var a := TAU*i/10
         drops[i].visible = u>0 and motion>0
         drops[i].position = Vector3(cos(a)*(0.08+0.11*u),(0.65+0.1*(i%3))*u*(1-u),sin(a)*0.105)
+    if pour>0:
+        pour=maxf(0,pour-delta)
+        var v=1.0-pour/0.72
+        var swing=sin(v*PI)
+        rotation.x=-0.08-1.42*swing
+        position.y+=0.18*swing
+        fill.visible=v<0.7
+        fill.position.y=lerpf(-0.02,-0.17,v)
+        for i in drops.size():
+            var h=fmod(v*3+i*0.1,1.0)
+            drops[i].visible=v>0.17 and v<0.87
+            drops[i].position=Vector3(sin(i)*0.024,h*0.48,-0.16+h*0.05)

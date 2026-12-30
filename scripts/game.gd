@@ -1,26 +1,26 @@
 extends Node3D
 const Land=preload("res://scripts/land.gd")
-const SAVE="user://delta20.json"
-const NAMES=["Деревенский пруд","Лесное озеро","Затопленный карьер","Затопленная деревня","Водохранилище"]
-const VOL=[10000.0,100000.0,1000000.0,10000000.0,100000000.0]
-const CAPS=[0.25,1,5,20,100,500,2000,10000,50000,250000,1000000,5000000]
-const POWER=[0,1,10,75,400,2000,12000,55000,240000]
-const COST=[[6,36,180,850,4000,16000,80000,400000,2200000,12500000,64000000],[50,250,1000,5000,20000],[90,600,4500,36000,300000,2400000,18000000,150000000],[480,60000,2500000],[180,12000,600000],[18,1200,85000,900000]]
+var SAVE="user://delta30.json"
+const NAMES=["Деревенский пруд","Лесное озеро","Затопленный карьер","Затопленная деревня","Водохранилище","Заброшенная шахта","Горное озеро","Затопленный аэропорт","Затопленный город","Военная база","Тропическая лагуна","Внутреннее море"]
+const VOL=[10000.0,100000.0,1000000.0,10000000.0,100000000.0,5e8,1e9,5e9,2e10,5e10,1e11,1e12]
+const CAPS=[0.25,1,10,20,100,500,2000,10000,50000,250000,1000000,5000000,5e7,5e8,5e9,5e10]
+const POWER=[0,2,20,150,1000,10000,100000,500000,1000000]
+const COST=[[6,36,180,850,4000,16000,80000,400000,2200000,12500000,64000000,3e8,2e9,2e10,2e11],[50,250,1000,5000,20000],[90,600,4500,36000,300000,2400000,18000000,150000000],[480,60000,2500000],[180,12000,600000],[18,1200,85000,900000,1500000,4000000,8000000,15000000,25000000]]
 const ITEMS=["Бак","Фильтр","Насос","Трубопровод","База","Транспорт"]
-const CARS=["Пешком","Тележка","Квадроцикл","Автоцистерна","Экскаватор"]
-const SPEED=[5,6.6,10,13,7.5]
+const CARS=["Пешком","Тележка","Квадроцикл","Автоцистерна","Экскаватор","Пикап","Грузовик","Трактор","Бульдозер","Катер"]
+const SPEED=[5,6.6,10,13,7.5,15,11,8,7,17]
 const RELICS=["Медная монета","Компас","Фонарь","Колокол","Рыболовная катушка","Подкова","Штурвал","Янтарь","Шахтёрская каска","Часы мастера","Образец руды","Самородок","Старый ключ","Почтовый рожок","Икона","Серебряный кубок","Жетон инженера","Барометр","Модель турбины","Золотой якорь"]
 const SPOTS=[Vector2(-5,2.1),Vector2(-9,-12),Vector2(7,-14),Vector2(11,-23)]
-const RARITY=["Обычная","Редкая","Эпическая","Легендарная"]
-const INK=["91dfbe","70cafa","dda6ff","ffca56"]
+const RARITY=["Обычная","Редкая","Эпическая","Легендарная","Необычная","Мифическая"]
+const INK=["91dfbe","70cafa","dda6ff","ffca56","98d6ff","ff8975"]
 const TIP=-18.45
 const SELL=Vector2(-7,4.95)
 const DOCK=Vector2(0,-18.43)
 var zone=0
 var volumes=VOL.duplicate()
 var levels=[0,0,0,0,0,0]
-var found=[0,0,0,0,0]
-var traded=[0,0,0,0,0]
+var found=[0,0,0,0,0,0,0,0,0,0,0,0]
+var traded=[0,0,0,0,0,0,0,0,0,0,0,0]
 var cash=0.0
 var tank=0.0
 var total=0.0
@@ -85,9 +85,11 @@ var loaded=false
 
 func _ready():
     get_tree().quit_on_go_back=false
+    init_profile()
     _setup_input_map()
     add_child(ambience)
     load_progress()
+    prepare_mode()
     reset_day()
     add_child(basin)
     add_child(camera)
@@ -107,6 +109,7 @@ func _ready():
     elif zone==2 and not FileAccess.file_exists(SAVE): notify("Прогресс 1.4 перенесён в карьер. Другие места — в карте.")
     else: notify("Слева — ходьба. Проведи справа для обзора.")
     _save_game()
+    show_page(6)
 
 func lighting():
     var sky=Sky.new()
@@ -166,17 +169,17 @@ func build():
         land.queue_free()
     land=Land.new()
     add_child(land)
-    land.build(zone,levels)
+    land.build(zone,levels,town())
     crates.clear()
-    for i in 4:
+    for i in 14:
         var p=spot(i)
         var chest=Node3D.new()
         land.add_child(chest)
         chest.position=Vector3(p.x,bed(p),p.y)
         land.model(chest,"b","80402b",Vector3(0,0.25,0),Vector3(1.02,0.5,0.72))
-        for x in [-0.34,0.34]: land.model(chest,"b",INK[i],Vector3(x,0.27,0),Vector3(0.11,0.56,0.77))
+        for x in [-0.34,0.34]: land.model(chest,"b",INK[grade(i)],Vector3(x,0.27,0),Vector3(0.11,0.56,0.77))
         land.model(chest,"b",Land.GOLD,Vector3(0,0.31,0.38),Vector3(0.15,0.19,0.08))
-        var signal_mark=land.model(chest,"b",INK[i],Vector3(0,1.3,0),Vector3.ONE*0.28)
+        var signal_mark=land.model(chest,"b",INK[grade(i)],Vector3(0,1.3,0),Vector3.ONE*0.28)
         signal_mark.rotation.z=PI/4
         crates.append(chest)
     if vehicle:vehicle.queue_free()
@@ -196,8 +199,8 @@ func build():
         land.model(dip_mesh,"c",Land.GLASS,Vector3.UP*0.073,Vector3(0.31,0.008,0.31))
         dip_mesh.hide()
     var k=selected
-    if k:
-        var color=Land.GOLD if k==4 else Land.RED
+    if k and k!=9:
+        var color=paint(k)
         land.model(vehicle,"b",color,Vector3(0,0.51,0),Vector3(1.26,0.38,1.83))
         for x in [-0.68,0.68]:
             for z in [-0.57,0.57]:
@@ -208,22 +211,40 @@ func build():
             land.model(vehicle,"b",Land.DARK,Vector3(0.48,1.39,-1.47),Vector3(0.55,0.49,0.62))
         land.model(vehicle,"b",Land.DARK,Vector3(0,0.94,-0.61),Vector3(1.17,0.14,0.15))
         vehicle.position=Vector3(3,0.07,9)
+    populate()
     quality()
     weather()
     sync_scene()
 
 func quality():
+    light_mode=extra.detail<2
     sun.shadow_enabled=not light_mode
-    get_viewport().scaling_3d_scale=0.7 if light_mode else 1.0
-    get_viewport().msaa_3d=Viewport.MSAA_DISABLED if light_mode else Viewport.MSAA_2X
+    get_viewport().scaling_3d_scale=[0.6,0.77,0.9,1.0][int(extra.detail)]
+    get_viewport().msaa_3d=Viewport.MSAA_2X if extra.detail==3 else Viewport.MSAA_DISABLED
+    Engine.max_fps=int(extra.limit)
 
 func spot(i):
+    if i>=4:
+        var a=(i-4)*TAU/10+0.12+zone*0.23
+        var p=Vector2(cos(a)*32,sin(a)*19)*(1.0 if i%2 else 0.63)
+        if absf(p.x)<3:p.x=3
+        return open_spot(p+Vector2(0,-19))
     if i==3 or zone==0:return SPOTS[i]
     var center=Vector2(0,-19)
     var a=SPOTS[i]-center
     var b=Vector2(a.x/39,a.y/23.5).rotated(zone*0.59)
     if absf(b.x)<0.12:b.x=0.14
-    return center+b*Vector2(39,23.5)
+    return open_spot(center+b*Vector2(39,23.5))
+
+func open_spot(q):
+    if q.distance_to(Vector2(11,-23))<4.2:q.y=-18
+    if zone==3:
+        for i in 5:
+            var house=Vector2(-14+i*6,-26-(i%2)*6)
+            if q.distance_to(house)<4.0:q.y=house.y+4
+    if absf(q.x+11)<2.4 and absf(q.y+24)<5:q.x=-15
+    if absf(q.x+17)<2.0 and q.y> -5:q.x=-20
+    return q
 
 func bed(p)->float:
     var r=Vector2(p.x/39,(p.y+19)/23.5).length_squared()
@@ -231,12 +252,8 @@ func bed(p)->float:
 
 func sync_scene():
     basin.sync(volumes[zone]/VOL[zone])
-    for i in 4:
+    for i in 14:
         crates[i].visible=uncovered(i) and not (found[zone] & (1<<i))
-    if not pier and flooded(pos):
-        pos=SELL
-        routing=""
-        notify("Вода поднялась. Ты снова на берегу.")
     var floor_y=0.095 if pier else bed(pos)
     if riding:
         vehicle.position=Vector3(pos.x,floor_y,pos.y)
@@ -248,12 +265,13 @@ func sync_scene():
     if riding:
         camera.position+=Vector3(0,1.42,3.8).rotated(Vector3.UP,yaw)
         camera.rotation.x=clampf(pitch-0.31,-0.87,-0.16)
-    bucket.visible=not riding and not shop_panel.visible and not dip_mesh.visible
+    bucket.visible=not held_tool.visible and not drone and not diving and plan<0 and not riding and not shop_panel.visible and not dip_mesh.visible
     rain_particles.position=camera.position+Vector3.UP*4
     bucket.update_pose(0,tank/capacity(),speed)
+    sync_extra()
 
 func uncovered(i)->bool:
-    return volumes[zone]<=0 or bed(spot(i))>basin.surface.position.y+0.035
+    return diving or volumes[zone]<=0 or bed(spot(i))>basin.surface.position.y+0.035
 
 func flooded(p)->bool:
     return volumes[zone]>0 and bed(p)<basin.surface.position.y+0.026
@@ -286,7 +304,8 @@ func draw_angle():
     return -atan2(depth,minf(2.2,0.57+volumes[zone]/VOL[zone]*4.0))
 
 func walk(q:Vector2):
-    if absf(q.x)>37 or q.y>27 or q.y< -43:return
+    if absf(q.x)>39 or q.y>27 or q.y< -43:return
+    if blocked(q):return
     var next=pier
     if pier:
         if q.y>=5.4:next=false
@@ -295,14 +314,14 @@ func walk(q:Vector2):
         if pos.y>=5.4 and absf(q.x)<1.12:next=true
         else:return
     if not next:
-        if flooded(q):return
+        if riding and selected!=9 and flooded(q):return
         if absf(q.x+17)<1.36 and q.y> -3 and q.y<5.53:return
         if absf(q.x-11)<3.1 and q.y < -24.9 and q.y> -25.7:return
         if absf(absf(q.x-11)-2)<0.76 and absf(q.y+23)<2.1:return
         if absf(absf(q.x)-7)<2.33 and q.y>5.38 and q.y<11.2:return
         if levels[4] and absf(q.x)<2.8 and absf(q.y-18)<2.8:return
         if levels[2] and absf(q.x-2.35)<1.0 and absf(q.y-6)<1.0:return
-        if zone==3:
+        if zone==3 and town()==0:
             for i in 5:
                 if absf(q.x-(-14+i*6))<2.77 and absf(q.y+26+i%2*6)<2.61:return
     pier=next
@@ -310,6 +329,7 @@ func walk(q:Vector2):
 
 func _physics_process(delta):
     if not loaded or shop_panel.visible:return
+    if drive(delta):return
     var move=Input.get_vector("move_left","move_right","move_forward","move_back")
     if joystick_vector.length()>0.09:move=joystick_vector
     if move.length()>0.05:
@@ -317,7 +337,7 @@ func _physics_process(delta):
         follow_water=false
     if routing!="":follow_water=false
     var dir=move.rotated(-yaw)
-    var pace=SPEED[selected] if riding else 5.2
+    var pace=SPEED[selected] if riding else (3.4 if swimming() else 5.2)
     if routing!="":
         var goal=DOCK if routing=="dock" else SELL
         var corner=Vector2(0,5.8)
@@ -348,6 +368,7 @@ func _physics_process(delta):
     sync_scene()
 
 func shortcut():
+    if riding and selected==9:toggle_car()
     if routing!="":
         routing=""
     elif pier:
@@ -363,6 +384,7 @@ func shortcut():
     _reset_controls()
 
 func route():
+    if riding and selected==9:toggle_car()
     if routing!="":routing=""
     elif not pier and not near_sale() and (absf(pos.x)>1.25 or pos.y>5.9):
         pos=Vector2(0,5.8)
@@ -377,6 +399,13 @@ func route():
 func near_sale():return pos.distance_to(SELL)<2.7
 
 func toggle_car():
+    if plan>=0:plan=-1;sync_scene();return
+    if not riding and selected==9 and volumes[zone]<=0:return notify("Воды нет")
+    if not riding and selected==9:pier=false;pos=Vector2(-2,-19)
+    if not riding and selected!=9 and swimming():return notify("Сначала выйди на сушу")
+    velocity=0.0
+    diving=false
+    drone=false
     if levels[5]==0:
         show_page(0)
         return
@@ -390,15 +419,15 @@ func toggle_car():
     sync_scene()
     update_ui()
 
-func capacity()->float:return CAPS[levels[0]]*[1,1.25,1.5,2,2][levels[5]]
-func price()->float:return 12*(1+0.35*levels[1])*(1.0+0.05*zone+0.15*sin(clock*TAU/120))
-func rate()->float:return POWER[levels[2]]*(1+levels[4]*0.5)
+func capacity()->float:return (1+units(2)+units(8))*CAPS[levels[0]]*[1,1.25,1.5,2,2,3,4,5,6,8][levels[5]]
+func price()->float:return market()*12*(1+0.35*levels[1])*(1.0+0.05*zone+0.15*sin(clock*TAU/120))
+func rate()->float:return POWER[levels[2]]*(1+levels[4]*0.5)*production()
 func daily_id()->int:return int(Time.get_unix_time_from_system()/86400)
 func needed()->float:return 0.5*pow(4,mini(orders,12)) if orders<13 else 20000000.0*(orders-12)
 func reward()->float:return maxf(12,needed()*6)
 func cleared(i)->bool:return volumes[i]<=0 and found[i]!=0
 func finished()->bool:
-    for i in 5:
+    for i in 12:
         if not cleared(i):return false
     return true
 
@@ -423,20 +452,20 @@ func take_water(wanted:float,auto_sale=false)->float:
     return income
 
 func pump(delta):
-    if not levels[2] or volumes[zone]<=0:return
-    if levels[3]>0:take_water(rate()*delta,true)
+    if guest or not levels[2] or volumes[zone]<=0:return
+    if levels[3]>0 or units(1) or extra.staff:take_water(rate()*delta,true)
     elif at_edge() and not riding:take_water(rate()*delta)
 
 var last_seen=0.0
 func offline():
-    if last_seen<=0 or not levels[4] or not levels[3]:return 0.0
+    if guest or mode in [2,3] or last_seen<=0 or not levels[4] or not levels[3]:return 0.0
     var dt=clampf(Time.get_unix_time_from_system()-last_seen,0,levels[4]*1200)
     return take_water(rate()*dt*0.25,true)
 
 func nearest()->int:
     var idx=-1
     var best=999.0
-    for i in 4:
+    for i in 14:
         if not crates[i].visible:continue
         var distance=pos.distance_to(spot(i))
         if distance<best:
@@ -445,27 +474,37 @@ func nearest()->int:
     return idx
 
 func nearby()->int:
-    if pier:return -1
+    if pier or drone:return -1
     var i=nearest()
     if i<0:return -1
-    return i if pos.distance_to(spot(i))<(4.2 if riding and selected==4 else 1.85) else -1
+    if i>=6 and not (tool(3) or (riding and selected==4)):return -1
+    return i if pos.distance_to(spot(i))<(4.2 if riding and selected==4 else (2.6 if tool(3) else 1.85)) else -1
 
 func action_press():
+    if plan>=0:return place_plan()
+    if drone:return use_tool(4)
     if routing!="":
         routing=""
         return
     var i=nearby()
     if i>=0:
+        if guest:
+            request.rpc_id(1,"find",i,pos)
+            return
         found[zone]|=1<<i
         xp+=15*(i+1)
         cash+=VOL[zone]*0.03*(i+1)
+        digging=0.5
         sound("chest")
-        notify(RELICS[zone*4+i]+"  •  "+RARITY[i]+"  +"+num(VOL[zone]*0.03*(i+1))+" ₽")
+        notify(relic(i)+"  •  "+RARITY[grade(i)]+"  +"+num(VOL[zone]*0.03*(i+1))+" ₽")
         sync_scene()
         _save_game()
     elif near_sale():
         if tank<=0:show_page(2)
         else:
+            if guest:
+                request.rpc_id(1,"sell",0,pos)
+                return
             var gain=tank*price()
             cash+=gain
             total+=tank
@@ -473,6 +512,7 @@ func action_press():
             tank=0
             xp+=3
             notify("Приёмщик Антон: «Беру!»  +"+num(gain)+" ₽")
+            bucket.pour=0.72
             sound("sell")
             _save_game()
     elif pos.distance_to(Vector2(7,5))<2.8:show_page(0)
@@ -482,7 +522,11 @@ func action_press():
     elif at_edge() and not can_draw():aim()
     elif can_draw() and tank<capacity()-0.00001:
         if t-last_scoop<0.7:return
-        take_water(maxf(0.25,capacity()/3))
+        if guest:request.rpc_id(1,"draw",0,pos)
+        else:
+            var before=tank
+            take_water(maxf(0.25,capacity()/3))
+            score(1,tank-before)
         last_scoop=t
         var ray=-camera.global_basis.z
         var hit=camera.position+ray*((basin.surface.position.y-camera.position.y)/ray.y)
@@ -496,6 +540,9 @@ func action_press():
     update_ui()
 
 func purchase(i):
+    if guest:
+        request.rpc_id(1,"buy",i,pos)
+        return
     if levels[i]>=COST[i].size():return
     if i==3 and levels[2]==0:
         notify("Сначала купи насос")
@@ -506,7 +553,7 @@ func purchase(i):
         return
     cash-=cost
     levels[i]+=1
-    if i==5:selected=levels[5]
+    if i==5:selected=levels[5];riding=false
     xp+=8
     if i>=2:build()
     sound("buy")
@@ -515,6 +562,10 @@ func purchase(i):
     notify(ITEMS[i]+"  •  "+benefit(i,levels[i]))
 
 func change_site(i):
+    if guest:return notify("Маршрут выбирает ведущий")
+    diving=false
+    drone=false
+    plan=-1
     last_scoop=-10.0
     follow_water=false
     dip_mesh.hide()
@@ -536,6 +587,11 @@ func change_site(i):
 
 func _process(delta):
     if not loaded:return
+    if mode==2 and shop_panel.visible and page==6 and extra.time==0 and not active:
+        note_time-=delta
+        message.visible=note_time>0
+        return
+    advance(delta)
     t+=delta
     var elapsed=t-last_scoop
     if elapsed<2:basin.water.set_shader_parameter("age",elapsed-0.32)
@@ -545,13 +601,13 @@ func _process(delta):
         dip_mesh.position=dip_origin.lerp(dip_target,w)+Vector3.UP*0.12*sin(2*PI*elapsed/0.68)
         dip_mesh.rotation.x=-0.65*w
         dip_mesh.get_child(3).visible=elapsed>=0.32
-    bucket.visible=not riding and not shop_panel.visible and not dip_mesh.visible
+    bucket.visible=not held_tool.visible and not drone and not diving and plan<0 and not riding and not shop_panel.visible and not dip_mesh.visible
     clock=fmod(clock+delta,240)
     tick+=delta
     autosave+=delta
     note_time-=delta
     if note_time<=0:message.text=""
-    if volumes[zone]>0:
+    if not guest and volumes[zone]>0:
         if rain>0:
             rain=maxf(0,rain-delta)
             volumes[zone]=minf(VOL[zone],volumes[zone]+delta*minf(10,VOL[zone]/20000))
@@ -564,7 +620,7 @@ func _process(delta):
         pump(delta)
     ambience.mix_scene(delta,muted,rain>0,riding and speed>0.1,volumes[zone]>0 and levels[2] and (levels[3] or at_edge()),pier or bed(pos)<0)
     land.animate(t,levels[2]>0 and volumes[zone]>0 and (levels[3] or at_edge()))
-    for i in 4:
+    for i in 14:
         if crates[i].visible:
             crates[i].get_child(4).position.y=1.35+sin(t*3)*0.15
             crates[i].get_child(4).rotation.y=t*1.6
@@ -579,26 +635,30 @@ func _process(delta):
         autosave=0
         _save_game()
 
-var visited=[true,false,false,false,false]
+var visited=[true,false,false,false,false,false,false,false,false,false,false,false]
 func _save_game()->bool:
-    if not loaded:return false
+    if not loaded or guest:return false
     var file=FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
     if not file:return false
-    var data={"version":20,"time":Time.get_unix_time_from_system()}
+    var data={"version":30,"extra":extra,"time":Time.get_unix_time_from_system()}
     for key in ["zone","selected","volumes","levels","cash","tank","total","xp","orders","daily","clock","rain","dry","muted","light_mode","found","traded","visited","day_sold","day_stamp","target"]:
         data[key]=get(key)
+    for balance in wallets.values():data.cash+=balance
     file.store_string(JSON.stringify(data))
     file.close()
     return DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE+".tmp"),ProjectSettings.globalize_path(SAVE))==OK
 
 func load_progress():
-    for path in [SAVE,"user://savegame_v1.json","user://savegame.json"]:
+    for path in ([SAVE,"user://delta20.json","user://savegame_v1.json","user://savegame.json"] if mode==0 else [SAVE]):
         if not FileAccess.file_exists(path):continue
         var d=JSON.parse_string(FileAccess.get_file_as_string(path))
         if not d is Dictionary:continue
-        if path==SAVE:
-            if d.get("version")!=20:continue
-            zone=clampi(int(d.zone),0,4)
+        if path==SAVE or path.ends_with("delta20.json"):
+            if not int(d.get("version",0)) in [20,30]:continue
+            extra.merge(d.get("extra",{}),true)
+            for j in extra.gallery.size():extra.gallery[j]=int(extra.gallery[j])
+            for k in ["tools","staff","land","detail","limit","chapters"]:extra[k]=int(extra[k])
+            zone=clampi(int(d.zone),0,11)
             last_seen=float(d.time)
             day_sold=float(d.get("day_sold",0))
             day_stamp=int(d.get("day_stamp",0))
@@ -607,7 +667,8 @@ func load_progress():
             for key in ["clock","rain","dry"]:set(key,float(d[key]))
             muted=d.muted
             light_mode=d.light_mode
-            for i in 5:
+            if int(d.version)==20 and light_mode:extra.detail=1
+            for i in mini(12,d.volumes.size()):
                 found[i]=int(d.found[i])
                 traded[i]=int(d.traded[i])
                 volumes[i]=clampf(float(d.volumes[i]),0,VOL[i])
@@ -616,7 +677,8 @@ func load_progress():
             selected=clampi(int(d.get("selected",levels[5])),mini(1,levels[5]),levels[5])
         else:
             zone=2
-            visited=[true,true,true,false,false]
+            visited[1]=true
+            visited[2]=true
             volumes[2]=clampf(float(d.get("lake",1000000)),0,1000000)
             levels[0]=clampi(int(d.get("cap_index",0)),0,8)
             levels[1]=clampi(int(d.get("filter_level",0)),0,5)
@@ -752,8 +814,8 @@ func _add_key_action(action_name: String, key_codes: Array) -> void:
             InputMap.action_add_event(action_name, key_event)
 func _apply_look(delta_position: Vector2) -> void:
     follow_water=false
-    yaw -= delta_position.x * 0.0038
-    pitch = clampf(pitch - delta_position.y * 0.0035, -1.535, 0.85)
+    yaw -= delta_position.x * 0.0038*extra.sens
+    pitch = clampf(pitch - delta_position.y * 0.0035*extra.sens, -1.535, 0.85)
 
 
 func _update_joystick(screen_position: Vector2) -> void:
@@ -831,6 +893,7 @@ const SUB="aad1d9"
 var budget:Label
 
 func num(x)->String:
+    if x>=1e12:return String.num(x/1e12,2)+" трлн"
     if x>=1000000000:return String.num(x/1e9,2)+" млрд"
     if x>=1000000:return String.num(x/1e6,2)+" млн"
     if x>=10000:return String.num(x/1000,1)+" тыс."
@@ -906,6 +969,7 @@ func interface():
     ride=place(btn(ui,"Транспорт",toggle_car),-242,-245,214,58,1,1)
     travel=place(btn(ui,"К берегу",shortcut),-242,-177,214,58,1,1)
     action=place(btn(ui,"Набрать воду",action_press,TEAL),-242,-108,214,79,1,1)
+    extra_hud()
     ui.add_child(shop_panel)
     shop_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     shop_panel.color=Color("061827d9")
@@ -914,7 +978,7 @@ func interface():
     shop_panel.add_child(frame)
     place(frame,-546,-322,1092,644,0.5,0.5)
     frame.add_theme_stylebox_override("panel",_panel_style(Color("0b2230"),Color("42717b"),22))
-    label(frame,"ОСУШИТЕЛЬ    /    2.0",23,MINT).position=Vector2(28,19)
+    label(frame,"ОСУШИТЕЛЬ    /    3.0",23,MINT).position=Vector2(28,19)
     budget=place(label(frame,"",21,AMBER,true),295,10,530,48)
     place(btn(frame,"В игру   ×",_close_shop,"245269"),886,11,184,56)
     for i in 6:
@@ -942,7 +1006,7 @@ func update_ui():
     bar.value=pct
     var state="Дождь" if rain>0 else ("Ночь" if clock>130 and clock<230 else "Ясно")
     stats.text="  %02d   %s\n  %s л   ·   %s%%   ·   %s\n  Бак  %s / %s л     %s ₽" % [zone+1,NAMES[zone],num(volumes[zone]),String.num(pct,1),state,num(tank),num(capacity()),num(cash)]
-    if levels[3]>0 and volumes[zone]>0:
+    if (levels[3]>0 or units(1) or extra.staff) and volumes[zone]>0:
         stats.text=stats.text.replace(state,num(rate())+" л/с")
     budget.text=num(cash)+" ₽     •     Уровень "+str(1+floori(xp/100.0))+"     •     "+str(xp)+" XP"
     message.visible=note_time>0
@@ -961,7 +1025,7 @@ func update_ui():
         g="В пути  •  "+("Пирс" if routing=="dock" else "Киоск")
     elif nearby()>=0:
         txt="Раскопать" if riding and selected==4 else "Открыть сундук"
-        g="Находка  •  "+RARITY[nearby()]
+        g="Находка  •  "+RARITY[grade(nearby())]
     elif near_sale():
         txt="Продать воду" if tank>0 else "Заказы"
         if tank>0 or treasure<0:
@@ -973,7 +1037,7 @@ func update_ui():
         txt="Карта" if found[zone] else "Задания"
         if pier:g="Вода ушла  •  вернись на берег"
         elif treasure<0:g="Место исследовано  •  открой карту"
-        if finished():g="Победа  •  все пять водоёмов осушены"
+        if finished():g="Победа  •  все 12 водоёмов осушены"
     elif sell and pier:txt="К киоску"
     elif at_edge():
         if riding:
@@ -988,6 +1052,7 @@ func update_ui():
     elif not pier and not near_sale():txt="К пирсу" if absf(pos.x)<1.25 and pos.y<=5.9 else "На базу"
     status.text=g
     action.text=txt
+    refresh()
     dot.add_theme_color_override("font_color",Color(MINT if can_draw() else PAPER))
 
 func _close_shop():
@@ -1032,6 +1097,7 @@ func show_page(index):
         var b=menu.get_parent().get_child(i+3)
         b.add_theme_stylebox_override("normal",_button_style(Color(TEAL if i==index else BG),12))
     menu.add_theme_constant_override("separation",5 if page==0 else 7)
+    if custom_page(index):return
     if page==0:
         label(menu,"Вера  /  Насос качает у края пирса. Подключи трубы для работы по всей карте.",18,MINT)
         for i in 6:
@@ -1041,59 +1107,32 @@ func show_page(index):
             if not maxed:descr+="   →   "+benefit(i,n+1)
             row(descr,"Максимум" if maxed else num(COST[i][n])+" ₽",purchase.bind(i),not maxed)
         label(menu,"Транспорт увеличивает бак. На базе насос работает офлайн с 25% мощности.",17,SUB)
-    elif page==1:
-        label(menu,"КАМПАНИЯ ЗАВЕРШЕНА" if finished() else "Осуши водоём и открой хотя бы один сундук, чтобы продолжить.",20,AMBER)
-        for i in 5:
-            var ok=i==0 or cleared(i-1) or visited[i]
-            var title=("%02d   " % (i+1))+NAMES[i]+"   /   "+num(volumes[i])+" л   /   "+str(count_at(i))+" из 4"
-            if cleared(i):title+="   •  Пройдено"
-            row(title,"Ты здесь" if i==zone else ("Поехать" if ok else "Закрыто"),change_site.bind(i),i!=zone and ok,65)
-        label(menu,"Деньги, бак и техника путешествуют с тобой. Вода и находки у каждого места свои.",17,SUB)
     elif page==2:
         label(menu,"ЗАКАЗЫ   /   Продано "+num(total)+" л   •   Выполнено "+str(orders),21,AMBER)
         row(["Антон","Кафе у озера","Фермер","Пожарная часть"][orders%4]+"  •  продай суммарно "+num(needed())+" л","Забрать "+num(reward())+" ₽",claim.bind(false),total>=needed())
         row("Задание дня  •  продай "+num(day_target())+" л сегодня","Выполнено" if daily==daily_id() else "Получить "+num(day_target()*10)+" ₽",claim.bind(true),daily!=daily_id() and day_sold>=day_target())
         var i=nearest()
         label(menu,"РАЗВЕДКА   /   "+NAMES[zone],21,MINT)
-        label(menu,guide_to(spot(i),"Сундук") if i>=0 else ("Собраны все находки" if count_at(zone)==4 else "Спусти ещё воду, чтобы открылся сундук."),20)
+        label(menu,guide_to(spot(i),"Сундук") if i>=0 else ("Собраны все находки" if count_at(zone)==14 else "Спусти ещё воду, чтобы открылся сундук."),20)
         label(menu,"Сойди на берег у начала пирса. Иди по сухому дну к цветному маяку.",18,SUB)
         label(menu,"ДОСТИЖЕНИЯ   /   "+str(xp)+" XP",20,AMBER)
         var awards=PackedStringArray()
         for pair in [[total>0,"Первая сделка"],[levels[3]>0,"Автономная станция"],[count_all()>=10,"Кладоискатель"],[finished(),"Хозяин озёр"]]:
             awards.append(("✓ " if pair[0] else "○ ")+pair[1])
         label(menu,"     ".join(awards),17,SUB)
-    elif page==3:
-        label(menu,"НАХОДКИ   /   "+NAMES[zone]+"   •   Коллекция "+str(count_all())+" из 20",21,MINT)
-        for i in 4:
-            var known=found[zone] & (1<<i)
-            var done=traded[zone] & (1<<i)
-            row(RARITY[i]+"   /   "+(RELICS[zone*4+i] if known else "Не найдено"),"Продано" if done else "Продать "+num(value(i))+" ₽",trade.bind(i),known and not done,72)
-        label(menu,"Запись останется в коллекции после продажи. Меняй локацию на карте.",18,SUB)
-    elif page==5:
-        label(menu,"ГАРАЖ   /   "+CARS[selected]+"    •    Вместимость "+num(capacity())+" л",21,MINT)
-        for i in range(1,5):
-            row(CARS[i]+"   /   "+num(SPEED[i])+" м/с   •   "+["","ускоряет доставку","быстрее пешего хода","самый быстрый рейс","раскопки с 4 м"][i],"На стоянке" if selected==i else ("Выбрать" if i<=levels[5] else "Закрыто"),select_car.bind(i),i<=levels[5] and selected!=i,70)
-        label(menu,"Покупай транспорт на станции. Бонус к баку сохраняется при смене машины.",18,SUB)
-    else:
-        row("Снизить нагрузку на телефон","Экономный" if light_mode else "Красивый",toggle.bind(0))
-        row("Звуки игры","Выключены" if muted else "Включены",toggle.bind(1))
-        row("Автосохранение каждые 10 секунд","Сохранить сейчас",manual)
-        label(menu,"КАК ИГРАТЬ",21,MINT)
-        for line in ["Слева ходьба, справа обзор. На ПК — WASD, правая кнопка мыши, E и R.","На конце пирса наведи прицел на воду за жёлтой полосой. Нажми «Набрать воду».","«К берегу» ведёт к продаже. «К пирсу» возвращает к воде. Движение отменяет маршрут.","Стрелка показывает направление относительно взгляда. Сундуки видны на сухом дне.","Станция работает в текущей локации. Дождь пополняет только неосушенные водоёмы."]:
-            label(menu,line,18,SUB)
-    update_ui()
 
 func count_at(i):
     var n=0
-    for j in 4:
+    for j in 14:
         if found[i] & (1<<j):n+=1
     return n
 func count_all():
     var n=0
-    for i in 5:n+=count_at(i)
+    for i in 12:n+=count_at(i)
     return n
-func value(i):return VOL[zone]*[0.04,0.1,0.2,0.5][i]
+func value(i):return VOL[zone]*[0.04,0.1,0.2,0.5,0.07,0.8][grade(i)]
 func trade(i):
+    if guest:return notify("Продажей ведает ведущий")
     if not (found[zone] & (1<<i)) or traded[zone] & (1<<i):return
     traded[zone]|=1<<i
     cash+=value(i)
@@ -1105,6 +1144,7 @@ var day_stamp=0
 var target=0.5
 func day_target():return target
 func claim(day):
+    if guest:return notify("Награду получает ведущий")
     if day:
         if daily==daily_id() or day_sold<target:return
         daily=daily_id()
@@ -1117,13 +1157,6 @@ func claim(day):
     sound("sell")
     _save_game()
     show_page(2)
-func toggle(i):
-    if i==0:
-        light_mode=not light_mode
-        quality()
-    else:muted=not muted
-    _save_game()
-    show_page(4)
 func manual():
     notify("Игра сохранена" if _save_game() else "Не удалось записать игру")
 func reset_day():
@@ -1139,3 +1172,833 @@ func select_car(i):
     build()
     _save_game()
     show_page(5)
+
+const MODES=["Карьера","Песочница","На время","Хардкор","Новая игра +"]
+const STRUCT=["Насос","Трубы","Резервуар","Генератор","Ветряк","Солнечная станция","Фильтр","Завод","Склад","Гараж","Дом"]
+const COSTS=[450,300,150,230,1000,800,400,4000,800,700,1400]
+const KIT=["Акваланг","Сонар","Металлоискатель","Лопата","Дрон","Фонарь"]
+const FEES=[250,420,120,40,1200,18]
+const PAINT=["ee7945","22ac97","ffa820","3798dd","eceddc","9a60a8"]
+const SITE=["Лодка","Фургон","Штольня","Изба","Баржа","Вагонетки","Пещера","Самолёт","Поезд","Бункер","Яхта","Лайнер"]
+const STORY=["На пирсе нашли дневник гидролога. Ищи компас в лесу.","Стрелка указывает на карьер. В оправе спрятана карта.","На карте отмечен почтовый дом в старой деревне.","Ключ почтальона открывает шкаф на плотине.","В шкафу лежит маршрут экспедиции к шахте.","Последняя вагонетка везла образцы горного льда.","На снимке во льду виден хвост самолёта с номером 17.","Борт 17 вывез учёных в город. Пилот оставил билет.","Билет на поезд до военной базы. Время отправки 03:20.","Запись радиста ведёт к маяку у лагуны.","С маяка виден корабль. В его рубке остался журнал.","Экипаж спасся. Координаты нового посёлка совпали с нашим прудом."]
+static var mode=0
+var extra={"plots":[],"tools":0,"staff":0,"fuel":100.0,"health":100.0,"land":0,"detail":2,"limit":60,"fps":false,"size":1.0,"sens":1.0,"colors":{},"tuning":{},"town":{},"gallery":[],"time":0.0,"best":0.0,"chapters":0,"tickets":0.0}
+var guest=false
+var plan=-1
+var velocity=0.0
+var diving=false
+var drone=false
+var oxygen=100.0
+var scan=0.0
+var lamp=SpotLight3D.new()
+var ghost
+var fauna=[]
+var puddles
+var sky_stars
+var prints=[]
+var last_step=Vector2.ZERO
+var radar=Control.new()
+var context:Button
+var meter:Label
+var subset=0
+var tip=0
+var brake:Button
+var gas:Button
+var payout=0.0
+var net_clock=0.0
+var phase=0
+var race=0.0
+var race_scores={}
+var peers={}
+var actors={}
+var wallets={}
+var address:LineEdit
+var last_ip="192.168.1."
+var active=false
+var end_note=""
+var held_tool=Node3D.new()
+var digging=0.0
+var wet_time=0.0
+func init_profile():
+    if mode:SAVE="user://delta30_"+str(mode)+".json"
+    camera.add_child(held_tool)
+    camera.add_child(lamp)
+    lamp.spot_range=23
+    lamp.spot_angle=32
+    lamp.light_energy=5
+    lamp.hide()
+    multiplayer.connected_to_server.connect(connected)
+    multiplayer.connection_failed.connect(disconnect_game)
+    multiplayer.server_disconnected.connect(disconnect_game)
+    multiplayer.peer_disconnected.connect(drop_player)
+
+func prepare_mode():
+    if FileAccess.file_exists(SAVE):return
+    if mode==1:
+        cash=1e15
+        visited.fill(true)
+        levels=[15,5,0,0,0,9]
+        selected=2
+        extra.tools=63
+        extra.land=1
+    if mode==2:
+        cash=350
+        levels=[2,0,1,0,0,0]
+    if mode==4:
+        levels=[3,1,1,0,0,2]
+        selected=2
+        cash=1500
+        extra.tools=9
+
+func grade(i):
+    return [0,1,2,3,4,0,4,1,1,2,2,3,3,5][i]
+func relic(i):
+    if i<4 and zone<5:return RELICS[zone*4+i]
+    return ["Медаль","Старинный нож","Дневник","Хронометр","Ключ","Монета","Фотография","Печать","Шпага","Карта","Арбалет","Диадема","Сейф","Ретроавто"][i]+" «"+["Ива","Ель","Базальт","Заря","Волна","Уголь","Лёд","Сокол","Метро","Щит","Коралл","Атлас"][zone]+"»"
+func units(k):
+    var n=0
+    for p in extra.plots:
+        if p[0]==zone and p[1]==k:n+=1
+    return n
+func town():
+    return int(extra.town.get(str(zone),0))
+func energy():
+    return (3*units(3) if extra.fuel>0 else 0)+2*units(4)+(3*units(5) if clock<120 else 0)
+func production():
+    var load=mini(energy(),units(0))
+    return (1.0+(load*2.0+load*units(7)*4.0 if extra.health>0 else 0))*(1+0.2*extra.staff)
+func market():
+    return (0.65 if mode==3 else 1.0)*(1.0+minf(1,units(6)*0.25)+0.15*units(7))
+func paint(k):
+    return PAINT[int(extra.colors.get(str(k),2 if k in [4,7,8] else 0))]
+func tuning():
+    return int(extra.tuning.get(str(selected),0))
+func tool(k):
+    return (int(extra.tools)&(1<<k))!=0
+func swimming():
+    return not pier and flooded(pos)
+func ahead():
+    return pos+Vector2(0,-3.6).rotated(-yaw)
+func buildable(p):
+    if p.y<15 or p.y>25 or absf(p.x)>35 or absf(p.x)<4:return false
+    if absf(p.x)>19 and not extra.land:return false
+    for b in extra.plots:
+        if b[0]==zone and p.distance_to(Vector2(b[2],b[3]))<3.6:return false
+    return true
+func blocked(p):
+    for b in extra.plots:
+        if b[0]==zone and p.distance_to(Vector2(b[2],b[3]))<1.6:return true
+    return false
+func pay(cost):
+    if guest:
+        notify("Это действие доступно ведущему")
+        return false
+    if cash<cost:
+        notify("Не хватает "+num(cost-cash)+" ₽")
+        return false
+    cash-=cost
+    return true
+func start_plan(k):
+    plan=k
+    riding=false
+    diving=false
+    drone=false
+    if pos.y<11:
+        pier=false
+        pos=Vector2(10,12.5)
+        yaw=PI
+    pitch=-0.42
+    _close_shop()
+    notify("Строй за дорогой. Ходи и поворачивайся для выбора места.")
+func place_plan():
+    var p=ahead()
+    if not buildable(p):return notify("Выбери свободное место внутри участка")
+    if guest:request.rpc_id(1,"plot",plan,p)
+    elif pay(COSTS[plan]):
+        extra.plots.append([zone,plan,p.x,p.y])
+        build()
+        _save_game()
+    plan=-1
+    sync_scene()
+
+func populate():
+    if not held_tool.get_child_count():
+        land.model(held_tool,"c",Land.WOOD,Vector3.ZERO,Vector3(0.035,0.65,0.035))
+        land.model(held_tool,"b",Land.DARK,Vector3.UP*0.36,Vector3(0.19,0.18,0.044))
+        land.model(held_tool,"s","98b5c3",Vector3.UP*0.45,Vector3(0.19,0.16,0.05))
+        land.model(held_tool,"s","e99036",Vector3.DOWN*0.05,Vector3(0.11,0.14,0.11))
+        for j in 4:land.model(held_tool,"s","ffb656",Vector3(-0.02,-0.01-0.027*j,0.028),Vector3(0.08,0.027,0.05))
+        land.model(held_tool,"c","134164",Vector3.DOWN*0.25,Vector3(0.13,0.31,0.13))
+    fauna.clear()
+    prints.clear()
+    land.box("53616a",Vector3(0,0.07,12),Vector3(85,0.04,3.8))
+    for j in range(-39,40,4):land.box(Land.WHITE,Vector3(j,0.096,12),Vector3(2,0.015,0.11))
+    for j in [-1,1]:
+        if zone+j in range(12):land.signboard(Vector3(j*30,2,14),NAMES[zone+j])
+    for b in extra.plots:
+        if b[0]!=zone:continue
+        construct(int(b[1]),Vector3(b[2],0.08,b[3]))
+    if town()>=1:
+        for i in 4:
+            for j in 7:
+                var q=Vector2(-13+j*1.1,-13+i)
+                land.box("82513c",Vector3(q.x,bed(q),q.y),Vector3(1,0.25,1))
+                if town()>=2:land.piece("p","86b944",Vector3(q.x,bed(q)+0.49,q.y),Vector3(0.58,1,0.58))
+    if town()>=3:
+        for i in 3:land.cabin(Vector3(21+i*5,0,6),Land.RED,0.64)
+    if town()>=4:construct(7,Vector3(-25,0,6))
+    if town()==0:wreck()
+    if extra.gallery.size()>0:
+        land.signboard(Vector3(-15,2.4,8),"МУЗЕЙ  •  "+str(extra.gallery.size()))
+        for i in mini(6,extra.gallery.size()):
+            var p=Vector3(-12-i*2.4,0.5,8)
+            land.box(Land.PALE,p,Vector3(1,1,1))
+            land.piece("s",INK[grade(int(extra.gallery[i])%14)],p+Vector3.UP*0.8,Vector3.ONE*0.55)
+        for id in extra.gallery:
+            if int(id)%14==13:
+                land.box(Land.RED,Vector3(-28,0.7,8),Vector3(4,0.7,1.9))
+                land.box(Land.GLASS,Vector3(-28,1.3,8),Vector3(1.9,0.74,1.75))
+                for x in [-29,-27]:land.piece("c",Land.DARK,Vector3(x,0.46,9),Vector3(0.83,0.28,0.83),Vector3(PI/2,0,0))
+                break
+    land.flush()
+    puddles=Node3D.new()
+    land.add_child(puddles)
+    for i in 11:
+        var patch=land.model(puddles,"s","577987",Vector3(i*3.6-18,0.092,11.0+1.9*(i%2)),Vector3(1.9,0.012,0.95))
+        patch.material_override.roughness=0.07
+    sky_stars=Node3D.new()
+    land.add_child(sky_stars)
+    for i in 48:
+        var a=i*2.4
+        var h=15+i%11*5
+        land.model(sky_stars,"s",Land.WHITE,Vector3(60*cos(a),h,60*sin(a)-19),Vector3.ONE*(0.14+i%3*0.08))
+    ghost=land.model(land,"b","34da9e",Vector3.ZERO,Vector3(3,0.08,3))
+    ghost.material_override=ghost.material_override.duplicate()
+    for i in 12:
+        var mark=land.model(land,"s","73523b",Vector3.ZERO,Vector3(0.19,0.018,0.34))
+        mark.hide()
+        prints.append(mark)
+    for i in 12+int(extra.staff):
+        var a=Node3D.new()
+        land.add_child(a)
+        fauna.append(a)
+        if i<6:
+            land.model(a,"s","ff9550",Vector3.ZERO,Vector3(0.76,0.25,0.24))
+            land.model(a,"p",Land.GOLD,Vector3(-0.4,0,0),Vector3(0.29,0.3,0.06)).rotation.z=-PI/2
+        elif i<9:
+            land.model(a,"s",Land.WHITE,Vector3.ZERO,Vector3(0.61,0.33,0.4))
+            land.model(a,"s","276951",Vector3(0.21,0.24,0),Vector3.ONE*0.28)
+            land.model(a,"b",Land.GOLD,Vector3(0.38,0.22,0),Vector3(0.18,0.05,0.12))
+        elif i<12:
+            land.model(a,"s","6c9934",Vector3.ZERO,Vector3(0.41,0.22,0.32))
+            for x in [-0.09,0.09]:land.model(a,"s",Land.DARK,Vector3(x,0.11,0.1),Vector3.ONE*0.08)
+        else:avatar(a,Land.GOLD)
+    if selected==9:
+        land.model(vehicle,"b",paint(9),Vector3.UP*0.15,Vector3(1.8,0.62,3.5))
+        land.model(vehicle,"b",Land.GLASS,Vector3(0,0.7,-0.5),Vector3(1.5,0.64,0.14)).rotation.x=-0.27
+        land.model(vehicle,"b",Land.DARK,Vector3(0,0,1.85),Vector3(0.41,1.3,0.39))
+        vehicle.position=Vector3(-5,basin.surface.position.y,-18)
+    if selected in [5,6,7,8]:
+        land.model(vehicle,"b",Land.GLASS,Vector3(0,1.1,-0.38),Vector3(1.15,0.8,0.82))
+        land.model(vehicle,"b",paint(selected),Vector3(0,1.54,-0.38),Vector3(1.32,0.1,0.95))
+        if selected==8:land.model(vehicle,"b",Land.GOLD,Vector3(0,0.38,-1.2),Vector3(2.4,0.8,0.17))
+        if selected==6:land.model(vehicle,"b",paint(6),Vector3(0,1,1.1),Vector3(1.5,1.55,1.75))
+        if selected==7:
+            for x in [-0.72,0.72]:land.model(vehicle,"c",Land.DARK,Vector3(x,0.53,0.55),Vector3(1.06,0.42,1.06)).rotation.z=PI/2
+
+func avatar(a,c):
+    land.model(a,"c",c,Vector3.UP*0.94,Vector3(0.64,1.1,0.64))
+    land.model(a,"s","f6b985",Vector3.UP*1.66,Vector3.ONE*0.49)
+    for x in [-0.16,0.16]:land.model(a,"b",Land.DARK,Vector3(x,0.27,0),Vector3(0.22,0.54,0.32))
+func construct(k,p):
+    land.box("566879",p,Vector3(3.1,0.15,3.1))
+    land.signboard(p+Vector3.UP*2.9,STRUCT[k])
+    if k==10:land.cabin(p,Land.RED,0.46)
+    elif k==4:
+        land.piece("c",Land.WHITE,p+Vector3.UP*2.5,Vector3(0.32,5,0.32))
+        for j in 3:
+            var a=j*TAU/3
+            land.box(Land.WHITE,p+Vector3(-sin(a),5+cos(a),0.3),Vector3(0.2,2,0.13),Vector3(0,0,a))
+    elif k==5:
+        for x in [-0.7,0.7]:land.box("245795",p+Vector3(x,1,0),Vector3(1.31,0.15,2.8),Vector3(0.45,0,0))
+    elif k in [1,2,6]:
+        for x in [-0.63,0.63]:land.piece("c",Land.GLASS if k==2 else Land.BLUE,p+Vector3(x,0.96,0),Vector3(1,2,1),Vector3(PI/2 if k==1 else 0,0,0))
+    else:
+        land.box(PAINT[k%6],p+Vector3.UP,Vector3(2.7,2,2.5))
+        land.box(Land.DARK,p+Vector3(0,0.88,-1.26),Vector3(1.8,1.6,0.09))
+        if k in [3,7]:land.piece("c",Land.RED,p+Vector3(0.7,2.2,0),Vector3(0.4,3.9,0.4))
+func wreck():
+    var p=Vector3(-11,-4.55,-24)
+    if zone in [0,4,10,11]:
+        var l=5+zone*0.68
+        land.box("944634",p+Vector3.UP,Vector3(3.4,1.7,l))
+        land.box(Land.WHITE,p+Vector3.UP*2.2,Vector3(2.2,1.5,l*0.48))
+        land.piece("c",Land.DARK,p+Vector3.UP*3,Vector3(0.13,5,0.13))
+    elif zone==7:
+        land.piece("c",Land.WHITE,p+Vector3.UP*1.5,Vector3(2.2,13,2.2),Vector3(PI/2,0,0))
+        land.box("ce5132",p+Vector3.UP*1.35,Vector3(16,0.29,2.4))
+        land.box(Land.RED,p+Vector3(0,2.8,-5),Vector3(0.35,3.4,2.6))
+    elif zone in [2,6,9]:
+        for x in [-3,3]:land.box("555e63",p+Vector3(x,1,0),Vector3(2,4,6))
+        land.box("708387",p+Vector3.UP*3.4,Vector3(8,1.1,6))
+    elif zone==3:land.cabin(p,Land.RED,0.8)
+    else:
+        for j in (1 if zone==1 else 3):
+            var q=p+Vector3(0,1,j*4)
+            land.box("aa5635",q,Vector3(2.4,1.8,3.8))
+            land.box(Land.GLASS,q+Vector3.UP,Vector3(2.2,0.68,3.3))
+            for z in [-1,1]:land.piece("c",Land.DARK,q+Vector3(1.2,-0.6,z),Vector3(1,0.29,1),Vector3(0,0,PI/2))
+
+func sync_extra():
+    var h=basin.surface.position.y
+    if not swimming():diving=false
+    if swimming():
+        var wave=0.07*sin(t*3+pos.x)
+        if riding and selected==9:
+            vehicle.position.y=h+wave
+            camera.position.y=h+3.4
+        elif diving:camera.position.y=bed(pos)+0.66
+        else:camera.position.y=maxf(camera.position.y,h+0.46+wave)
+    if drone:
+        camera.position.y=15
+        camera.rotation.x=-1.24
+    ghost.visible=plan>=0
+    if plan>=0:
+        var p=ahead()
+        ghost.position=Vector3(p.x,0.16,p.y)
+        ghost.material_override.albedo_color=Color("4bfeba" if buildable(p) else "f75244")
+    puddles.visible=wet_time>0 and not light_mode
+    sky_stars.visible=clock>137 and clock<222 and rain<=0 and not light_mode
+    if selected==9 and not riding:vehicle.position.y=h
+    if diving and camera.position.y<h:
+        world.fog_light_color=Color("187d83")
+        world.fog_density=0.059
+    if rain>0 and fmod(t,6.2)<0.2:sun.light_energy=2.8
+    for i in fauna.size():
+        var a=fauna[i]
+        var f=t*0.36+i*2.7
+        if i<9:
+            a.position=Vector3((4+i%4)*sin(f)+(-10 if i%2 else 10),h+(-0.74 if i<6 else 0.1)+sin(f*6)*0.07,-19+6*cos(f))
+            a.rotation.y=f
+            a.visible=volumes[zone]>0 and bed(Vector2(a.position.x,a.position.z))<a.position.y-0.15 and not (light_mode and i<6)
+        elif i<12:a.position=Vector3(-11+(i-9)*2,0.17+maxf(0,sin(f*5))*0.54,4)
+        else:a.position=Vector3(10*sin(f),0.11+0.05*sin(t*10),14.5)
+    if speed>0.3 and not pier and not riding and not swimming() and pos.distance_to(last_step)>0.8:
+        var shoe=prints.pop_front()
+        prints.append(shoe)
+        shoe.visible=rain>0 or bed(pos)<0
+        shoe.position=Vector3(pos.x,bed(pos)+0.053,pos.y)
+        shoe.rotation.y=yaw
+        last_step=pos
+
+func drive(dt):
+    if absf(pos.x)>38.3 and absf(pos.y-12)<2.1 and not guest:
+        var step=signi(int(pos.x))
+        var next=zone+step
+        if next in range(12) and (visited[next] or (next>0 and cleared(next-1))):
+            var old_yaw=yaw
+            var seat=riding
+            change_site(next)
+            pos=Vector2(-step*36,12)
+            pier=false
+            yaw=old_yaw
+            riding=seat
+            sync_scene()
+            return true
+        pos.x=37*step
+        velocity=0
+        notify("Дорога закрыта • смотри карту")
+    if not riding or routing!="":return false
+    var m=Input.get_vector("move_left","move_right","move_forward","move_back")
+    if joystick_vector.length()>0.09:m=joystick_vector
+    var throttle=1 if gas.button_pressed else -m.y
+    velocity=move_toward(velocity,throttle*SPEED[selected]*(1+0.15*tuning()),dt*9)
+    if brake.button_pressed:velocity=move_toward(velocity,0,dt*44)
+    yaw-=m.x*dt*2.3
+    var dst=pos+Vector2(0,-velocity*dt).rotated(-yaw)
+    var prev=pos
+    if selected!=9 or flooded(dst):walk(dst)
+    speed=prev.distance_to(pos)/dt
+    if speed<0.01:velocity=0
+    sync_scene()
+    return true
+
+func advance(dt):
+    if active:network_tick(dt)
+    if not guest:
+        if not (mode==2 and shop_panel.visible and page==6 and extra.time==0):extra.time+=dt
+        if mode==2 and volumes[0]<=0 and extra.best==0:
+            extra.best=extra.time
+            notify("Пруд осушён за "+str(int(extra.time))+" с")
+        if units(0) and levels[2] and volumes[zone]>0 and energy()>0 and (levels[3] or units(1) or at_edge() or extra.staff):
+            extra.health=maxf(0,extra.health-dt*(0.14 if mode==3 else 0.045))
+            if units(3):extra.fuel=maxf(0,extra.fuel-dt*0.28)
+        payout+=dt
+        if payout>10:
+            payout=0
+            var rent=0
+            for key in extra.town:rent+=int(extra.town[key])*int(VOL[int(key)]*0.002)
+            var fees=extra.gallery.size()*15
+            extra.tickets+=fees
+            cash+=rent+fees+units(10)*30
+    if diving:
+        oxygen-=dt*(1.9 if mode==3 else 1.12)
+        if oxygen<=0:
+            diving=false
+            if mode==3 and not guest:cash*=0.9
+            notify("Баллон пуст • всплытие")
+    else:oxygen=minf(100,oxygen+dt*11)
+    scan=maxf(0,scan-dt)
+    wet_time=18 if rain>0 else maxf(0,wet_time-dt)
+    digging=maxf(0,digging-dt)
+    held_tool.visible=tool(3) and not pier and not riding and not drone and not shop_panel.visible and plan<0 and (bed(pos)<0 or digging>0)
+    if held_tool.visible:
+        var w=sin(digging*TAU)
+        held_tool.position=Vector3(0.34,-0.36-0.2*w,-0.6)
+        held_tool.rotation=Vector3(-0.89-w,0,0.2)
+    if drone or diving or plan>=0 or held_tool.visible:bucket.hide()
+    if tick+dt>=0.15:radar.queue_redraw()
+
+func extra_hud():
+    place(btn(ui,"Меню",show_page.bind(6),TEAL),-184,161,156,56,1)
+    context=place(btn(ui,"Снаряжение",context_press),-184,228,156,56,1)
+    meter=place(card(label(ui,"",16,MINT,true)),26,301,302,43)
+    ui.add_child(radar)
+    place(radar,29,157,137,137)
+    radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    radar.draw.connect(draw_map)
+    brake=place(btn(ui,"Тормоз",noop,"923e40"),-459,-108,95,79,1,1)
+    gas=place(btn(ui,"Газ",noop,TEAL),-356,-108,91,79,1,1)
+    resize_buttons()
+func noop():pass
+func resize_buttons():
+    for b in [action,ride,travel,context]:
+        b.pivot_offset=b.size*Vector2(1,0.5)
+        b.scale=Vector2.ONE*extra.size
+func draw_map():
+    var c=Vector2(69,69)
+    radar.draw_circle(c,68,Color("082636db"))
+    radar.draw_circle(c,67,Color("6bafa9"),false,1.5)
+    radar.draw_line(Vector2(19,98),Vector2(119,98),Color("ceaa72"),4)
+    radar.draw_set_transform(c+Vector2(0,-12),0,Vector2(1,0.61))
+    radar.draw_circle(Vector2.ZERO,51*sqrt(maxf(0,1+(basin.surface.position.y+0.07)/5)),Color("258ca7"))
+    radar.draw_set_transform(Vector2.ZERO)
+    c+=Vector2(0,13)
+    radar.draw_line(c+Vector2(0,7),c-Vector2(0,24),Color.WHITE,3)
+    for p in extra.plots:
+        if p[0]==zone:radar.draw_circle(c+Vector2(p[2],p[3])*1.3,3,Color(MINT))
+    for i in 14:
+        if not found[zone]&(1<<i) and (crates[i].visible or scan>0 or drone or (tool(2) and pos.distance_to(spot(i))<9)):radar.draw_circle(c+spot(i)*1.3,2.4,Color(INK[grade(i)]))
+    for id in peers:radar.draw_circle(c+peers[id]*1.3,3,Color("ffa84c"))
+    var me=c+pos*1.3
+    radar.draw_circle(me,4,Color.WHITE)
+    radar.draw_line(me,me+Vector2(0,-12).rotated(-yaw),Color.WHITE,2.6)
+func refresh():
+    gas.visible=riding
+    brake.visible=riding
+    context.text="Всплыть" if diving else ("Погрузиться" if swimming() and not riding and tool(0) else "Снаряжение")
+    var info=MODES[mode]
+    if extra.fps:info+="   "+str(Engine.get_frames_per_second())+" FPS"
+    if mode==2:info+="  "+str(int(extra.best if extra.best else extra.time))+" с"
+    if riding:info=CARS[selected]+"  "+str(roundi(speed*3.6))+" км/ч"
+    if diving:info="Кислород   "+str(ceili(oxygen))+"%"
+    if scan>0:info+="   Сонар "+str(ceili(scan))+" с"
+    if active:info="Экипаж  "+str(peers.size()+1)+" / 4    "+("Гонка "+str(ceili(race))+" с" if race>0 else "Локальная сеть")
+    meter.text=info
+    if drone:action.text="Вернуть дрон"
+    if plan>=0:
+        action.text="Построить"
+        ride.text="Отмена"
+        status.text=STRUCT[plan]+"  •  "+num(COSTS[plan])+" ₽"
+    elif not pier and nearest()>=6 and not tool(3) and not (riding and selected==4) and pos.distance_to(spot(nearest()))<3:status.text="Нужна лопата или экскаватор"
+    elif not pier and absf(pos.y-12)<2:status.text="Дорога    ‹   запад       •       восток   ›"
+func context_press():
+    if diving or (swimming() and not riding and tool(0)):use_tool(0)
+    else:show_page(7)
+func use_tool(k):
+    if guest and not tool(k):return notify("Снаряжение для экипажа покупает ведущий")
+    if not tool(k):
+        if not pay(FEES[k]):return
+        extra.tools=int(extra.tools)|(1<<k)
+        _save_game()
+    _close_shop()
+    match k:
+        0:
+            if riding or not swimming():return notify("Зайди в воду пешком с берега")
+            if oxygen<10 and not diving:return notify("Подожди, пока наполнится баллон")
+            diving=not diving
+            drone=false
+        1:scan=25
+        2:notify("Металлоискатель показывает цели в радиусе 9 м")
+        3:notify("Лопата в руках • подойди к находке")
+        4:
+            drone=not drone
+            diving=false
+        5:lamp.visible=not lamp.visible
+    sync_scene()
+
+func grid(n=3):
+    var g=GridContainer.new()
+    menu.add_child(g)
+    g.columns=n
+    g.add_theme_constant_override("h_separation",10)
+    g.add_theme_constant_override("v_separation",9)
+    return g
+func tile(parent,caption,fn,enabled=true,color=BG,h=67):
+    var b=btn(parent,caption,fn,color,h)
+    b.custom_minimum_size.x=floori(1048.0/parent.columns)-10
+    b.disabled=not enabled
+    b.add_theme_font_size_override("font_size",18)
+    return b
+func custom_page(index):
+    match index:
+        1:
+            label(menu,"МАРШРУТ    /    Осуши водоём и открой одну находку. Дорога на восток ведёт дальше.",20,MINT)
+            var g=grid()
+            for i in 12:
+                var ok=i==0 or visited[i] or cleared(i-1)
+                tile(g,"%02d   %s\n%s  ·  %d/14"%[i+1,NAMES[i],num(volumes[i])+" л" if ok else "Закрыто",count_at(i)],change_site.bind(i),ok,TEAL if zone==i else BG,83)
+            label(menu,"Вода, находки и здания сохраняются на каждом участке. Выбор своего участка возвращает на пирс.",17,SUB)
+        3:
+            label(menu,"КОЛЛЕКЦИЯ   •   "+str(count_all())+" / 168     •     "+NAMES[zone]+"     •     Продать или оставить в музее",20,MINT)
+            var g=grid()
+            for i in 14:
+                var owned=found[zone]&(1<<i)
+                var txt="Не найдено" if not owned else ("Продано" if traded[zone]&(1<<i) else ("В музее" if zone*14+i in extra.gallery else RARITY[grade(i)]))
+                tile(g,(relic(i) if owned else "№ "+str(i+1))+"   ·   "+txt,inspect_item.bind(i),owned!=0,BG,64).add_theme_color_override("font_color",Color(INK[grade(i)]))
+            tile(g,"Дневник экспедиции",show_page.bind(11),true,TEAL,64)
+            label(menu,"Музей у западного края дороги   •   Экспонатов "+str(extra.gallery.size())+"   •   Билеты "+num(extra.tickets)+" ₽",18,AMBER)
+        4:
+            label(menu,"НАСТРОЙКИ   /   Изменения применяются сразу",20,MINT)
+            var g=grid(2)
+            var opts=["Графика   •   "+["Минимум","Средняя","Высокая","Ультра"][int(extra.detail)],"Лимит   •   "+str(int(extra.limit))+" FPS","Счётчик FPS   •   "+("вкл" if extra.fps else "выкл"),"Звук   •   "+("выкл" if muted else "вкл"),"Обзор   •   "+str(roundi(extra.sens*100))+"%","Кнопки   •   "+str(roundi(extra.size*100))+"%"]
+            for i in opts.size():tile(g,opts[i],setting.bind(i))
+            tile(g,"Сохранить",manual,true,TEAL)
+            tile(g,"Главное меню",show_page.bind(6))
+            label(menu,"Слева ходьба, справа обзор. На пирсе нажми «К краю», затем набери воду и отвези к Антону.",18,SUB)
+        5:
+            label(menu,"ГАРАЖ   /   Открывай технику на станции. Джойстик управляет рулём и задним ходом.",20,MINT)
+            var g=grid()
+            for i in range(1,10):tile(g,CARS[i],select_car.bind(i),i<=levels[5],TEAL if selected==i else BG)
+            row("Окраска  •  "+CARS[selected],"Перекрасить   50 ₽",service.bind(4),selected>0)
+            row("Двигатель  "+str(tuning())+" / 5    •    +15% скорости за ступень","Улучшить   500 ₽",service.bind(5),selected>0 and tuning()<5)
+        6:
+            label(menu,"БЕРЕГОВОЙ ШТАБ     /     "+MODES[mode].to_upper()+"     /     "+NAMES[zone],22,MINT)
+            var g=grid()
+            for i in 9:
+                tile(g,["Продолжить","Режимы игры","Игра по Wi-Fi","Строительство","Производство","Освоение дна","Снаряжение","Музей","Экспедиция"][i],_close_shop if i==0 else show_page.bind([0,10,12,8,9,13,7,3,11][i]),true,[TEAL,"25516a","25516a",BG,BG,BG,BG,BG,BG][i],84)
+            label(menu,"ПЕРВАЯ СМЕНА",18,AMBER)
+            label(menu,"Нажми «К краю» и набери воду. Отвези её в киоск, продай и купи бак побольше на станции.",18)
+            label(menu,"У каждого водоёма есть своя тайна. Открой сундук и осуши дно, чтобы двигаться дальше.",17,SUB)
+        7:
+            label(menu,"СНАРЯЖЕНИЕ    /    Выбери инструмент для покупки или использования",20,MINT)
+            var g=grid(2)
+            for i in 6:tile(g,KIT[i]+"    •    "+("Использовать" if tool(i) else num(FEES[i])+" ₽"),use_tool.bind(i),true,TEAL if tool(i) else BG,80)
+            label(menu,"В воду можно зайти с берега по обе стороны пирса. Акваланг опустит тебя на дно.",18,SUB)
+            label(menu,"Сонар отмечает цели на 25 с. Начиная с седьмой находки нужна лопата или экскаватор.",18,SUB)
+            label(menu,"Дрон показывает участок сверху. Чтобы вернуться, нажми кнопку действия.",18,SUB)
+        8:
+            label(menu,"СТРОЙКА    /    Выбери объект. Зелёная площадка означает, что место свободно.",20,MINT)
+            var g=grid()
+            for i in 11:tile(g,STRUCT[i]+"  ·  "+num(COSTS[i])+" ₽",start_plan.bind(i),true,BG,72)
+            tile(g,"Купить землю   800 ₽" if not extra.land else "Земля куплена",service.bind(3),not extra.land,TEAL,72)
+            label(menu,"Насосы ускоряют станцию при наличии энергии. Трубы продают воду. Склад и резервуар увеличивают бак.",16,SUB)
+            label(menu,"Фильтры повышают цену, завод усиливает насосы, дом приносит аренду. В гараже дешевле ремонт.",16,SUB)
+        9:
+            label(menu,"СТАНЦИЯ    /    "+num(rate())+" л/с    •    "+num(price())+" ₽/л    •    Энергия "+str(energy())+"    •    Насосы "+str(units(0)),20,MINT)
+            row("Топливо "+str(int(extra.fuel))+"%   •   генератор даёт 3 ед.","Заправить   90 ₽",service.bind(0),extra.fuel<100)
+            row("Состояние доп. насосов   "+str(int(extra.health))+"%","Ремонт   "+str(50 if units(9) else 200)+" ₽",service.bind(1),extra.health<100)
+            row("Рабочие "+str(int(extra.staff))+" / 4    •    доставка и +20% к скорости","Нанять   750 ₽",service.bind(2),extra.staff<4)
+            row("Ветряк даёт 2 ед. всегда, солнечная станция 3 ед. днём.","Строить",show_page.bind(8))
+            row("Продано "+num(total)+" л   •   Заказов "+str(orders),"Контракты",show_page.bind(2))
+        10:
+            label(menu,"ПРОФИЛИ    /    Каждый режим сохраняется отдельно",20,MINT)
+            for i in 5:row(["Основная история и перенос прогресса из 2.0","Все участки, инструменты и транспорт","Осуши первый пруд как можно быстрее","Цены ниже, износ выше, без офлайн-дохода","После 12 водоёмов • бонусы на старте"][i],MODES[i],switch_mode.bind(i),not active and (i!=4 or mode==4 or (mode==0 and finished()) or FileAccess.file_exists("user://delta30_4.json")))
+            if mode==2:row("Новый заезд сбросит только попытку на время","Повторить",restart_run,not active)
+        11:
+            label(menu,"ПРОПАВШАЯ ЭКСПЕДИЦИЯ   /   След "+str(zone+1)+"   •   "+SITE[zone],21,MINT)
+            var unlocked=found[zone]!=0
+            label(menu,STORY[zone] if unlocked else "Найди первый сундук на этом участке, чтобы прочитать запись.",18)
+            var key=1<<zone
+            row("Запись в журнале    •    "+str(count_at(zone))+" / 14 находок","Записано" if int(extra.chapters)&key else "Расшифровать   +50 XP",record_chapter,unlocked and not int(extra.chapters)&key)
+            label(menu,"АРХИВ   /   Выбери расшифрованную запись",18,AMBER)
+            var g=grid(4)
+            for i in 12:tile(g,SITE[i],read_note.bind(i),int(extra.chapters)&(1<<i),BG,58)
+        12:network_menu()
+        13:
+            label(menu,"НОВАЯ ЗЕМЛЯ   /   "+NAMES[zone],21,MINT)
+            var n=town()
+            for j in 4:
+                var fee=land_cost(j)
+                row(["Разобрать обломки и подготовить землю","Разбить ферму","Восстановить посёлок и сдавать жильё","Открыть промышленную зону"][j],"Готово" if n>j else num(fee)+" ₽",develop.bind(j),n==j and volumes[zone]<=0)
+            label(menu,"Сначала полностью осуши водоём. Бульдозер и трактор снижают стоимость первых двух этапов.",17,SUB)
+            label(menu,"Доход этого участка за 10 секунд   •   "+num(n*int(VOL[zone]*0.002))+" ₽",18,AMBER)
+        14:
+            label(menu,relic(subset)+"   •   "+RARITY[grade(subset)],23,INK[grade(subset)])
+            var enabled=not traded[zone]&(1<<subset) and not zone*14+subset in extra.gallery
+            row("Сдать коллекционеру","Продать "+num(value(subset))+" ₽",trade.bind(subset),enabled)
+            row("В музее приносит 15 ₽ за 10 секунд","Реставрация  300 ₽" if subset==13 else "Выставить",exhibit,enabled)
+            row("Музей находится у дороги на западе","Назад",show_page.bind(3))
+        15:
+            label(menu,"АРХИВ   /   "+NAMES[tip],22,MINT)
+            label(menu,STORY[tip],18)
+            row("След "+str(tip+1),"В дневник",show_page.bind(11))
+        _:return false
+    return true
+func setting(i):
+    match i:
+        0:extra.detail=(int(extra.detail)+1)%4
+        1:extra.limit=30 if extra.limit==60 else 60
+        2:extra.fps=not extra.fps
+        3:muted=not muted
+        4:extra.sens=0.5 if extra.sens>=2 else extra.sens+0.25
+        5:extra.size=0.85 if extra.size>1.05 else extra.size+0.075
+    resize_buttons()
+    quality()
+    _save_game()
+    show_page(4)
+func switch_mode(i):
+    if active:return
+    _save_game()
+    loaded=false
+    mode=i
+    get_tree().reload_current_scene.call_deferred()
+func restart_run():
+    if active or mode!=2:return
+    loaded=false
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+    get_tree().reload_current_scene.call_deferred()
+func service(i):
+    if not pay([90,50 if units(9) else 200,750,800,50,500][i]):return
+    match i:
+        0:extra.fuel=100
+        1:extra.health=100
+        2:extra.staff+=1
+        3:extra.land=1
+        4:extra.colors[str(selected)]=(int(extra.colors.get(str(selected),0))+1)%6
+        5:extra.tuning[str(selected)]=tuning()+1
+    build()
+    _save_game()
+    show_page(page)
+func land_cost(j):
+    return int(VOL[zone]*0.025*(j+1)*(0.5 if (j==0 and selected==8) or (j==1 and selected==7) else 1))
+func develop(j):
+    if town()!=j or volumes[zone]>0 or not pay(land_cost(j)):return
+    extra.town[str(zone)]=j+1
+    build()
+    _save_game()
+    show_page(13)
+func inspect_item(i):
+    subset=i
+    show_page(14)
+func exhibit():
+    var id=zone*14+subset
+    if id in extra.gallery or not pay(300 if subset==13 else 0):return
+    extra.gallery.append(id)
+    build()
+    _save_game()
+    show_page(3)
+func record_chapter():
+    if guest:return
+    extra.chapters=int(extra.chapters)|(1<<zone)
+    xp+=50
+    _save_game()
+    show_page(11)
+func read_note(i):
+    tip=i
+    show_page(15)
+
+const PORT=41826
+var client_id=1
+var throttle_at={}
+func network_menu():
+    label(menu,"ЭКИПАЖ   /   До четырёх игроков в одной доверенной сети Wi-Fi",21,MINT)
+    if not active:
+        var ips=[]
+        for ip in IP.get_local_addresses():
+            if ip.count(".")==3 and not ip.begins_with("127."):ips.append(ip)
+        label(menu,"Мои адреса    "+", ".join(ips).left(80),18)
+        row("Сохранение, общий бак и контракты останутся у ведущего","Создать игру",start_net.bind(true))
+        address=LineEdit.new()
+        address.text=last_ip
+        address.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_DEFAULT
+        address.custom_minimum_size.y=54
+        address.add_theme_font_size_override("font_size",22)
+        menu.add_child(address)
+        row("Введи локальный IP ведущего. Личная игра не изменится.","Подключиться",start_net.bind(false))
+        label(menu,"Ведущий выбирает маршрут. Все могут собирать, продавать воду и строить за общий бюджет.",17,SUB)
+    else:
+        row("Участников  "+str(peers.size()+1)+"   •   Банк команды  "+num(cash)+" ₽","Выйти из сети",disconnect_game)
+        row("За 60 с набери больше воды вручную у края пирса","Осталось "+str(ceili(race))+" с" if race>0 else "Начать гонку",start_race,not guest and race<=0)
+        if guest:
+            row("Личный резерв   "+num(wallets.get(client_id,0))+" ₽","Внести 100 ₽ в банк",donate)
+        else:
+            for id in peers:row("Игрок "+str(id)+"    •    Резерв "+num(wallets.get(id,0))+" ₽","Передать 100 ₽",give.bind(id))
+        label(menu,end_note,18,AMBER)
+func start_net(host):
+    var peer=ENetMultiplayerPeer.new()
+    if not host:last_ip=address.text.strip_edges()
+    if not host and not last_ip.is_valid_ip_address():return notify("Проверь IP ведущего")
+    var err=peer.create_server(PORT,3) if host else peer.create_client(last_ip,PORT)
+    if err!=OK:return notify("Не удалось открыть соединение")
+    _save_game()
+    guest=not host
+    multiplayer.multiplayer_peer=peer
+    active=true
+    _close_shop()
+    notify("Сервер готов • порт 41826" if host else "Подключение…")
+func connected():
+    client_id=multiplayer.get_unique_id()
+    notify("В экипаже")
+func drop_player(id):
+    if not guest:
+        cash+=wallets.get(id,0)
+        wallets.erase(id)
+    peers.erase(id)
+    if actors.has(id):
+        actors[id].queue_free()
+        actors.erase(id)
+func disconnect_game():
+    if not active:return
+    active=false
+    multiplayer.multiplayer_peer.close()
+    multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+    for id in peers.keys():drop_player(id)
+    race=0
+    if guest:
+        loaded=false
+        get_tree().reload_current_scene.call_deferred()
+    else:
+        _save_game()
+        show_page(12)
+func give(id):
+    if guest or cash<100 or not peers.has(id):return
+    cash-=100
+    wallets[id]=wallets.get(id,0)+100
+    show_page(12)
+func donate():
+    request.rpc_id(1,"donate",0,pos)
+func start_race():
+    if guest or race>0:return
+    race=60
+    race_scores={1:0.0}
+    end_note=""
+    _close_shop()
+func score(id,n):
+    if race>0:race_scores[id]=race_scores.get(id,0)+n
+func network_tick(dt):
+    if multiplayer.multiplayer_peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
+    if not guest and race>0:
+        race=maxf(0,race-dt)
+        if race<=0:
+            var winner=1
+            for id in race_scores:
+                if race_scores[id]>race_scores[winner]:winner=id
+            end_note="Лидер "+("ведущий" if winner==1 else str(winner))+"   •   "+num(race_scores[winner])+" л"
+            notify(end_note)
+    net_clock+=dt
+    if net_clock<0.125:return
+    net_clock=0
+    if guest:location.rpc_id(1,pos)
+    else:
+        var all=peers.duplicate()
+        all[1]=pos
+        if multiplayer.get_peers().size():
+            snapshot.rpc([zone,volumes,found,traded,levels,visited,cash,total,tank,clock,rain,orders,xp,extra,all,wallets,race,end_note,day_sold])
+    for id in peers:
+        if not actors.has(id):
+            var a=Node3D.new()
+            add_child(a)
+            avatar(a,Land.RED)
+            actors[id]=a
+        var q=peers[id]
+        actors[id].position=Vector3(q.x,0.12 if absf(q.x)<1.4 and q.y>TIP else maxf(bed(q),basin.surface.position.y-0.8),q.y)
+
+@rpc("any_peer","call_remote","unreliable_ordered")
+func location(q:Vector2):
+    if not active or guest or not q.is_finite() or absf(q.x)>40 or absf(q.y)>45:return
+    var id=multiplayer.get_remote_sender_id()
+    if not peers.has(id) and shop_panel.visible and page==12:show_page.call_deferred(12)
+    peers[id]=q
+@rpc("authority","call_remote","unreliable_ordered")
+func snapshot(a:Array):
+    if not guest or not active:return
+    var changed=zone!=a[0]
+    var rebuild=changed or levels!=a[4] or extra.plots!=a[13].plots or extra.town!=a[13].town or extra.gallery!=a[13].gallery or extra.staff!=a[13].staff
+    if changed:
+        pos=Vector2(0,-16)
+        pier=true
+        riding=false
+        plan=-1
+        routing=""
+        _close_shop()
+    zone=a[0]
+    volumes=a[1]
+    found=a[2]
+    traded=a[3]
+    levels=a[4]
+    visited=a[5]
+    cash=a[6]
+    total=a[7]
+    tank=a[8]
+    clock=a[9]
+    rain=a[10]
+    orders=a[11]
+    xp=a[12]
+    for k in a[13]:
+        if not k in ["detail","limit","size","sens","fps"]:extra[k]=a[13][k]
+    for id in peers.keys():
+        if not a[14].has(id):drop_player(id)
+    peers=a[14]
+    peers.erase(client_id)
+    wallets=a[15]
+    race=a[16]
+    if end_note!=a[17]:
+        end_note=a[17]
+        notify(end_note)
+    day_sold=a[18]
+    selected=clampi(selected,mini(1,levels[5]),levels[5])
+    if rebuild:
+        build()
+        if shop_panel.visible:show_page(page)
+    sync_scene()
+
+@rpc("any_peer","call_remote","reliable")
+func request(op:String,k:int,p:Vector2):
+    if guest or not active or not p.is_finite():return
+    var id=multiplayer.get_remote_sender_id()
+    if not peers.has(id) or p.distance_to(peers[id])>6:return
+    var stamp=Time.get_ticks_msec()
+    if stamp<throttle_at.get(id,0):return
+    throttle_at[id]=stamp+(610 if op=="draw" else 90)
+    match op:
+        "donate":
+            if wallets.get(id,0)>=100:
+                wallets[id]-=100
+                cash+=100
+        "buy":
+            if k in range(6) and levels[k]<COST[k].size() and (k!=3 or levels[2]) and pay(COST[k][levels[k]]):
+                levels[k]+=1
+                if k==5:selected=levels[5];riding=false
+                build()
+        "plot":
+            if k in range(11) and buildable(p) and pay(COSTS[k]):
+                extra.plots.append([zone,k,p.x,p.y])
+                build()
+        "sell":
+            if p.distance_to(SELL)<2.7:
+                cash+=tank*price()
+                total+=tank
+                day_sold+=tank
+                tank=0
+        "draw":
+            if absf(p.x)<1.17 and p.y>=TIP and p.y<TIP+1.05:
+                var before=tank
+                take_water(maxf(0.25,capacity()/3))
+                score(id,tank-before)
+        "find":
+            if k in range(14) and p.distance_to(spot(k))<4.3 and not found[zone]&(1<<k) and (k<6 or tool(3) or levels[5]>=4) and (uncovered(k) or tool(0)):
+                found[zone]|=1<<k
+                xp+=15*(k+1)
+                cash+=VOL[zone]*0.03*(k+1)
+    _save_game()
