@@ -1,6 +1,6 @@
 extends Node3D
 
-# Осушитель 1.2. Сцена и окружение собираются из встроенных примитивов,
+# Осушитель 1.4. Сцена и окружение собираются из встроенных примитивов,
 # поэтому проект не зависит от отсутствующих моделей и текстур.
 
 const SAVE_PATH := "user://savegame_v1.json"
@@ -11,31 +11,10 @@ const FILTER_COSTS := [0, 50, 250, 1000, 5000, 20000]
 const PUMP_COSTS := [0, 90, 300, 1200]
 const PUMP_RATES := [0.0, 0.5, 2.0, 7.0]
 const BASE_PRICE_PER_LITER := 12.0
-const WATER_SHADER_CODE := """
-shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque;
-
-uniform vec3 deep_color : source_color = vec3(0.015, 0.17, 0.25);
-uniform vec3 shallow_color : source_color = vec3(0.055, 0.39, 0.48);
-uniform float lake_ratio = 1.0;
-
-void vertex() {
-    float a = sin(VERTEX.x * 0.10 + TIME * 0.85) * 0.035;
-    float b = cos(VERTEX.z * 0.13 + TIME * 0.63) * 0.025;
-    VERTEX.y += a + b;
-}
-
-void fragment() {
-    float ripple = sin(UV.x * 115.0 + TIME * 1.2) * cos(UV.y * 85.0 - TIME * 0.8);
-    float blend_value = clamp(0.45 + ripple * 0.10, 0.0, 1.0);
-    vec3 water_color = mix(deep_color, shallow_color, blend_value);
-    vec3 exposed_silt = vec3(0.30, 0.25, 0.16);
-    ALBEDO = mix(exposed_silt, water_color, clamp(lake_ratio, 0.0, 1.0));
-    ROUGHNESS = 0.19;
-    METALLIC = 0.12;
-    SPECULAR = 0.82;
-}
-"""
+const Basin = preload("res://scripts/lake.gd")
+const Bucket = preload("res://scripts/bucket.gd")
+var basin := Basin.new()
+var bucket := Bucket.new()
 
 var lake: float = START_LAKE
 var tank: float = 0.0
@@ -52,7 +31,7 @@ var raining: bool = false
 var day_clock: float = 45.0
 var sun_light: DirectionalLight3D
 var active_environment: Environment
-var lake_water_material: ShaderMaterial
+
 var save_clock: float = 0.0
 var ui_clock: float = 0.0
 
@@ -79,21 +58,24 @@ var action_buttons: VBoxContainer
 
 
 func _ready() -> void:
-    print("OSUSHITEL 1.3: _ready() started")
+    print("OSUSHITEL 1.4: _ready() started")
     randomize()
     get_tree().quit_on_go_back = false
     _setup_input_map()
     _build_world()
-    print("OSUSHITEL 1.3: world created")
+    print("OSUSHITEL 1.4: world created")
     _build_player()
-    print("OSUSHITEL 1.3: player and camera created")
+    print("OSUSHITEL 1.4: player and camera created")
     _build_ui()
-    print("OSUSHITEL 1.3: interface created")
+    print("OSUSHITEL 1.4: interface created")
+    camera.add_child(bucket)
     _load_game()
+    basin.sync(lake / START_LAKE)
+    bucket.update_pose(0,tank/_capacity(),0)
     _refresh_ui()
     _notify("Слева — движение, справа — обзор")
     call_deferred("_verify_camera_activation")
-    print("OSUSHITEL 1.3: _ready() completed")
+    print("OSUSHITEL 1.4: _ready() completed")
 
 
 func _process(delta: float) -> void:
@@ -106,8 +88,8 @@ func _process(delta: float) -> void:
         save_clock = 0.0
         _save_game()
 
-    if is_instance_valid(lake_water_material):
-        lake_water_material.set_shader_parameter("lake_ratio", clampf(lake / START_LAKE, 0.0, 1.0))
+    basin.sync(lake / START_LAKE)
+    bucket.update_pose(delta,tank/_capacity(),Vector2(player.velocity.x,player.velocity.z).length())
 
     ui_clock += delta
     if ui_clock >= 0.25:
@@ -288,26 +270,11 @@ func _build_world() -> void:
     add_child(sun)
 
     # Основание и берег.
-    _make_box_body("Terrain", Vector3(0, -0.46, 0), Vector3(190, 0.7, 190), Color(0.17, 0.34, 0.20))
+    _make_box_body("Terrain", Vector3(0, -0.305, 51.75), Vector3(190, 0.7, 94.5), Color(0.17, 0.34, 0.20))
     _make_box_body("Sandy shore", Vector3(0, -0.03, 10.5), Vector3(150, 0.20, 12.0), Color(0.58, 0.48, 0.32))
     _make_box_body("Gravel path", Vector3(0, 0.035, 18.5), Vector3(150, 0.10, 4.0), Color(0.34, 0.32, 0.25))
 
-    # Вода — отдельная визуальная поверхность без физической коллизии.
-    var water := MeshInstance3D.new()
-    water.name = "Lake_Water"
-    var water_mesh := PlaneMesh.new()
-    water_mesh.size = Vector2(166.0, 88.0)
-    water_mesh.subdivide_width = 100
-    water_mesh.subdivide_depth = 70
-    water.mesh = water_mesh
-    water.position = Vector3(0.0, -0.045, -39.5)
-    var water_shader := Shader.new()
-    water_shader.code = WATER_SHADER_CODE
-    var water_material := ShaderMaterial.new()
-    water_material.shader = water_shader
-    lake_water_material = water_material
-    water.material_override = water_material
-    add_child(water)
+    add_child(basin)
 
     # Невидимый береговой барьер не даёт игроку уйти с берега прямо по воде.
     _make_invisible_wall("Shore barrier left", Vector3(-40.0, 0.75, 4.3), Vector3(76.0, 1.5, 0.5))
@@ -342,7 +309,7 @@ func _build_pier() -> void:
 
     for z in [-8.0, -5.0, -2.0, 1.0, 4.0, 6.0]:
         for x in [-2.0, 2.0]:
-            _make_box_body("Pier support", Vector3(x, -0.58, z), Vector3(0.24, 1.25, 0.24), Color(0.24, 0.15, 0.09))
+            _make_box_body("Pier support", Vector3(x, -2.95, z), Vector3(0.24, 5.96, 0.24), Color(0.24, 0.15, 0.09))
 
     # Низкие боковые ограждения защищают от случайного схода с настила.
     _make_invisible_wall("Pier side left", Vector3(-2.33, 0.55, -2.25), Vector3(0.18, 1.1, 12.5))
@@ -531,22 +498,22 @@ func _build_player() -> void:
     camera_pivot.add_child(camera)
     # Вызываем make_current уже после добавления камеры в дерево сцены.
     camera.make_current()
-    print("OSUSHITEL 1.3: camera added to tree; current=%s" % str(camera.is_current()))
+    print("OSUSHITEL 1.4: camera added to tree; current=%s" % str(camera.is_current()))
 
 
 func _verify_camera_activation() -> void:
     if not is_instance_valid(camera):
-        push_error("OSUSHITEL 1.3: Camera3D was not created.")
+        push_error("OSUSHITEL 1.4: Camera3D was not created.")
         return
     if not camera.is_inside_tree():
-        push_error("OSUSHITEL 1.3: Camera3D is not inside the active scene tree.")
+        push_error("OSUSHITEL 1.4: Camera3D is not inside the active scene tree.")
         return
 
     camera.make_current()
     if camera.is_current():
-        print("OSUSHITEL 1.3: CAMERA_ACTIVE")
+        print("OSUSHITEL 1.4: CAMERA_ACTIVE")
     else:
-        push_error("OSUSHITEL 1.3: Camera3D could not become the active camera.")
+        push_error("OSUSHITEL 1.4: Camera3D could not become the active camera.")
         _notify("Ошибка запуска: камера не активировалась. Проверь журнал Godot.")
 
 
@@ -668,7 +635,7 @@ func _build_action_buttons(root: Control) -> void:
     _add_action_button("₽  ПРОДАТЬ ВОДУ", _sell, Color(0.11, 0.42, 0.29))
     _add_action_button("УЛУЧШЕНИЯ", _open_shop, Color(0.36, 0.29, 0.15))
     _add_action_button("ПОГОДА", _show_weather, Color(0.24, 0.35, 0.44))
-    _add_action_button("СОХРАНИТЬ", _save_game, Color(0.20, 0.27, 0.34))
+    _add_action_button("СОХРАНИТЬ", _manual_save, Color(0.20, 0.27, 0.34))
 
 
 func _add_action_button(title: String, callback: Callable, color: Color) -> void:
@@ -913,6 +880,9 @@ func _scoop() -> void:
     tank += amount
     lake = maxf(0.0, lake - amount)
     collected += amount
+    bucket.motion = 0.55
+    if lake <= 0.0:
+        _save_game()
     _refresh_ui()
     _notify("Набрано %.2f л воды." % amount)
 
@@ -986,6 +956,8 @@ func _update_pump(delta: float) -> void:
     tank += amount
     lake = maxf(0.0, lake - amount)
     collected += amount
+    if lake <= 0.0:
+        _save_game()
 
 
 func _update_weather(delta: float) -> void:
@@ -1016,12 +988,12 @@ func _update_day(delta: float) -> void:
         _save_game()
 
     # Плавный цикл дня и ночи без тяжёлых постэффектов.
-    var daylight := clampf(sin((day_clock / 180.0) * TAU), 0.0, 1.0)
+    var daylight := 0.5 + 0.5*sin((day_clock / 180.0) * TAU)
     if is_instance_valid(sun_light):
         sun_light.rotation_degrees.x = lerpf(5.0, -62.0, daylight)
         sun_light.light_energy = lerpf(0.07, 1.15, daylight)
     if is_instance_valid(active_environment):
-        active_environment.ambient_light_energy = lerpf(0.16, 0.72, daylight)
+        active_environment.ambient_light_energy = lerpf(0.48, 0.85, daylight)
 
 
 func _show_weather() -> void:
@@ -1049,7 +1021,7 @@ func _refresh_ui() -> void:
         guide.text = "Нажми «Набрать воду»"
     if lake <= 0:
         guide.text = "Победа! Озеро осушено"
-        get_node("Lake_Water").visible = false
+        basin.sync(0.0)
     var weather_text := "ДОЖДЬ" if raining else "ЯСНО"
     var pump_text := "ВЫКЛ" if pump_level == 0 else "УР.%d" % pump_level
     var drained_percent := (1.0 - clampf(lake / START_LAKE, 0.0, 1.0)) * 100.0
@@ -1079,7 +1051,11 @@ func _clear_message(expected_message: String) -> void:
 # Сохранение
 # -----------------------------------------------------------------------------
 
-func _save_game() -> void:
+func _manual_save() -> void:
+    if _save_game():
+        _notify("Игра сохранена")
+
+func _save_game() -> bool:
     var data := {
         "version": 2,
         "lake": lake,
@@ -1099,9 +1075,10 @@ func _save_game() -> void:
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         push_warning("Не удалось записать сохранение: %s" % FileAccess.get_open_error())
-        return
+        return false
     file.store_string(JSON.stringify(data))
     file.close()
+    return true
 
 
 func _load_game() -> void:
