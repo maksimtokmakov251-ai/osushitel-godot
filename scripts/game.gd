@@ -1,148 +1,655 @@
 extends Node3D
+const Land=preload("res://scripts/land.gd")
+const SAVE="user://delta20.json"
+const NAMES=["Деревенский пруд","Лесное озеро","Затопленный карьер","Затопленная деревня","Водохранилище"]
+const VOL=[10000.0,100000.0,1000000.0,10000000.0,100000000.0]
+const CAPS=[0.25,1,5,20,100,500,2000,10000,50000,250000,1000000,5000000]
+const POWER=[0,1,10,75,400,2000,12000,55000,240000]
+const COST=[[6,36,180,850,4000,16000,80000,400000,2200000,12500000,64000000],[50,250,1000,5000,20000],[90,600,4500,36000,300000,2400000,18000000,150000000],[480,60000,2500000],[180,12000,600000],[18,1200,85000,900000]]
+const ITEMS=["Бак","Фильтр","Насос","Трубопровод","База","Транспорт"]
+const CARS=["Пешком","Тележка","Квадроцикл","Автоцистерна","Экскаватор"]
+const SPEED=[5,6.6,10,13,7.5]
+const RELICS=["Медная монета","Компас","Фонарь","Колокол","Рыболовная катушка","Подкова","Штурвал","Янтарь","Шахтёрская каска","Часы мастера","Образец руды","Самородок","Старый ключ","Почтовый рожок","Икона","Серебряный кубок","Жетон инженера","Барометр","Модель турбины","Золотой якорь"]
+const SPOTS=[Vector2(-5,2.1),Vector2(-9,-12),Vector2(7,-14),Vector2(11,-23)]
+const RARITY=["Обычная","Редкая","Эпическая","Легендарная"]
+const INK=["91dfbe","70cafa","dda6ff","ffca56"]
+const TIP=-18.45
+const SELL=Vector2(-7,4.95)
+const DOCK=Vector2(0,-18.43)
+var zone=0
+var volumes=VOL.duplicate()
+var levels=[0,0,0,0,0,0]
+var found=[0,0,0,0,0]
+var traded=[0,0,0,0,0]
+var cash=0.0
+var tank=0.0
+var total=0.0
+var xp=0
+var orders=0
+var daily=0
+var clock=40.0
+var rain=0.0
+var dry=88.0
+var muted=false
+var light_mode=false
+var selected=0
+var riding=false
+var routing=""
+var last_scoop=-10.0
+var dip_target=Vector3.ZERO
+var dip_origin=Vector3.ZERO
+var dip_mesh=Node3D.new()
+var t=0.0
+var autosave=0.0
+var ambience=preload("res://scripts/ambience.gd").new()
+var paused_at=0.0
+var tick=0.0
+var note_time=0.0
+var pos=Vector2(0,-16.0)
+var pier=true
+var speed=0.0
+var yaw=0.0
+var pitch=-0.35
+var follow_water=false
+var basin=preload("res://scripts/lake.gd").new()
+var bucket=preload("res://scripts/bucket.gd").new()
+var camera=Camera3D.new()
+var world=Environment.new()
+var sky_mat=ProceduralSkyMaterial.new()
+var sun=DirectionalLight3D.new()
+var land
+var crates=[]
+var vehicle
+var rain_particles=CPUParticles3D.new()
+var joystick_vector=Vector2.ZERO
+var joystick_touch=-1
+var look_touch=-1
+var last_look=Vector2.ZERO
+var mouse_look=false
+var joystick_base:Panel
+var joystick_knob:Panel
+var ui=Control.new()
+var shop_panel=ColorRect.new()
+var menu=VBoxContainer.new()
+var page=0
+var stats:Label
+var status:Label
+var message:Label
+var dot:Label
+var action:Button
+var travel:Button
+var ride:Button
+var bar:ProgressBar
+var sounds={}
+var loaded=false
 
-# Осушитель 1.4. Сцена и окружение собираются из встроенных примитивов,
-# поэтому проект не зависит от отсутствующих моделей и текстур.
-
-const SAVE_PATH := "user://savegame_v1.json"
-const START_LAKE := 1_000_000.0
-const CAPACITIES := [0.25, 1.0, 5.0, 20.0, 100.0, 500.0, 2000.0, 10000.0, 50000.0]
-const CAP_COSTS := [0, 6, 48, 240, 1200, 6000, 30000, 150000, 750000]
-const FILTER_COSTS := [0, 50, 250, 1000, 5000, 20000]
-const PUMP_COSTS := [0, 90, 300, 1200]
-const PUMP_RATES := [0.0, 0.5, 2.0, 7.0]
-const BASE_PRICE_PER_LITER := 12.0
-const Basin = preload("res://scripts/lake.gd")
-const Bucket = preload("res://scripts/bucket.gd")
-var basin := Basin.new()
-var bucket := Bucket.new()
-
-var lake: float = START_LAKE
-var tank: float = 0.0
-var cash: float = 0.0
-var cap_index: int = 0
-var filter_level: int = 0
-var pump_level: int = 0
-var collected: float = 0.0
-var sold: float = 0.0
-var days: int = 1
-var rain_timer: float = 45.0
-var rain_left: float = 0.0
-var raining: bool = false
-var day_clock: float = 45.0
-var sun_light: DirectionalLight3D
-var active_environment: Environment
-
-var save_clock: float = 0.0
-var ui_clock: float = 0.0
-
-var player: CharacterBody3D
-var camera_pivot: Node3D
-var camera: Camera3D
-var joystick_vector := Vector2.ZERO
-var joystick_touch := -1
-var look_touch := -1
-var last_look := Vector2.ZERO
-var mouse_look := false
-var yaw := 0.0
-var pitch := -0.21
-
-var guide: Label
-var stats_label: Label
-var message_label: Label
-var shop_panel: PanelContainer
-var shop_overlay: ColorRect
-var shop_content: VBoxContainer
-var joystick_base: Panel
-var joystick_knob: Panel
-var action_buttons: VBoxContainer
-
-
-func _ready() -> void:
-    print("OSUSHITEL 1.4: _ready() started")
-    randomize()
-    get_tree().quit_on_go_back = false
+func _ready():
+    get_tree().quit_on_go_back=false
     _setup_input_map()
-    _build_world()
-    print("OSUSHITEL 1.4: world created")
-    _build_player()
-    print("OSUSHITEL 1.4: player and camera created")
-    _build_ui()
-    print("OSUSHITEL 1.4: interface created")
+    add_child(ambience)
+    load_progress()
+    reset_day()
+    add_child(basin)
+    add_child(camera)
+    camera.current=true
+    camera.near=0.045
+    camera.far=180
+    camera.fov=75
     camera.add_child(bucket)
-    _load_game()
-    basin.sync(lake / START_LAKE)
-    bucket.update_pose(0,tank/_capacity(),0)
-    _refresh_ui()
-    _notify("Слева — движение, справа — обзор")
-    call_deferred("_verify_camera_activation")
-    print("OSUSHITEL 1.4: _ready() completed")
+    lighting()
+    interface()
+    build()
+    var income=offline()
+    sync_scene()
+    update_ui()
+    loaded=true
+    if income>0: notify("Станция заработала за время отсутствия  +"+num(income)+" ₽")
+    elif zone==2 and not FileAccess.file_exists(SAVE): notify("Прогресс 1.4 перенесён в карьер. Другие места — в карте.")
+    else: notify("Слева — ходьба. Проведи справа для обзора.")
+    _save_game()
 
+func lighting():
+    var sky=Sky.new()
+    sky.sky_material=sky_mat
+    world.sky=sky
+    world.background_mode=Environment.BG_SKY
+    world.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+    world.ambient_light_color=Color("e1f3ff")
+    world.fog_enabled=true
+    world.fog_density=0.004
+    world.fog_sky_affect=0.16
+    world.tonemap_mode=Environment.TONE_MAPPER_LINEAR
+    var e=WorldEnvironment.new()
+    e.environment=world
+    add_child(e)
+    sun.directional_shadow_max_distance=36
+    sun.shadow_bias=0.08
+    add_child(sun)
+    rain_particles.amount=230
+    rain_particles.lifetime=0.72
+    rain_particles.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+    rain_particles.emission_box_extents=Vector3(6,0.2,6)
+    rain_particles.direction=Vector3(0.08,-1,0)
+    rain_particles.spread=3
+    rain_particles.initial_velocity_min=10
+    rain_particles.initial_velocity_max=14
+    var drop=BoxMesh.new()
+    drop.size=Vector3(0.014,0.24,0.014)
+    var m=StandardMaterial3D.new()
+    m.albedo_color=Color("add6dc")
+    drop.material=m
+    rain_particles.mesh=drop
+    rain_particles.emitting=false
+    add_child(rain_particles)
 
-func _process(delta: float) -> void:
-    _update_weather(delta)
-    _update_day(delta)
-    _update_pump(delta)
+func weather():
+    var daylight=0.5+0.5*sin(clock*TAU/240)
+    var warm=1-absf(daylight*2-1)
+    var wet=rain>0
+    var horizon=Color("44648a").lerp(Color("bfe9fa"),daylight).lerp(Color("ffaa75"),warm*warm)
+    if wet: horizon=Color("91aabc")
+    world.fog_light_color=horizon
+    world.fog_density=0.012 if wet else 0.0038
+    sky_mat.sky_top_color=Color("14264c").lerp(Color("2089d3"),daylight)
+    sky_mat.sky_horizon_color=horizon
+    sky_mat.ground_horizon_color=horizon
+    sky_mat.sun_angle_max=7
+    world.ambient_light_energy=0.29+daylight*0.22
+    sun.light_energy=(0.12+0.51*daylight)*(0.59 if wet else 1.0)
+    sun.light_color=Color("fff1d2").lerp(Color("ff9856"),warm*0.7)
+    sun.rotation_degrees=Vector3(-9-50*daylight,-35+clock/240*360,0)
+    rain_particles.emitting=wet and not light_mode
 
-    save_clock += delta
-    if save_clock >= 15.0:
-        save_clock = 0.0
+func build():
+    if land:
+        remove_child(land)
+        land.queue_free()
+    land=Land.new()
+    add_child(land)
+    land.build(zone,levels)
+    crates.clear()
+    for i in 4:
+        var p=spot(i)
+        var chest=Node3D.new()
+        land.add_child(chest)
+        chest.position=Vector3(p.x,bed(p),p.y)
+        land.model(chest,"b","80402b",Vector3(0,0.25,0),Vector3(1.02,0.5,0.72))
+        for x in [-0.34,0.34]: land.model(chest,"b",INK[i],Vector3(x,0.27,0),Vector3(0.11,0.56,0.77))
+        land.model(chest,"b",Land.GOLD,Vector3(0,0.31,0.38),Vector3(0.15,0.19,0.08))
+        var signal_mark=land.model(chest,"b",INK[i],Vector3(0,1.3,0),Vector3.ONE*0.28)
+        signal_mark.rotation.z=PI/4
+        crates.append(chest)
+    if vehicle:vehicle.queue_free()
+    vehicle=Node3D.new()
+    add_child(vehicle)
+    if dip_mesh.get_parent()==null:
+        add_child(dip_mesh)
+        var can=land.model(dip_mesh,"c","197a8d",Vector3.ZERO,Vector3(0.31,0.22,0.31))
+        can.mesh.top_radius=0.56
+        can.mesh.cap_top=false
+        can.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+        land.model(dip_mesh,"c",Land.GOLD,Vector3(0,0.04,0),Vector3(0.342,0.035,0.342)).mesh.cap_top=false
+        var rim=TorusMesh.new()
+        rim.inner_radius=0.156
+        rim.outer_radius=0.18
+        land.model(dip_mesh,"s",Land.WHITE,Vector3.UP*0.11,Vector3.ONE).mesh=rim
+        land.model(dip_mesh,"c",Land.GLASS,Vector3.UP*0.073,Vector3(0.31,0.008,0.31))
+        dip_mesh.hide()
+    var k=selected
+    if k:
+        var color=Land.GOLD if k==4 else Land.RED
+        land.model(vehicle,"b",color,Vector3(0,0.51,0),Vector3(1.26,0.38,1.83))
+        for x in [-0.68,0.68]:
+            for z in [-0.57,0.57]:
+                land.model(vehicle,"c",Land.DARK,Vector3(x,0.31,z),Vector3(0.62,0.25,0.62)).rotation.z=PI/2
+        if k==3:land.model(vehicle,"c",Land.GLASS,Vector3(0,1,0.42),Vector3(1.03,1.32,1.03)).rotation.x=PI/2
+        if k==4:
+            land.model(vehicle,"b",color,Vector3(0.48,1.16,-0.56),Vector3(0.18,1.88,0.2)).rotation.x=-0.68
+            land.model(vehicle,"b",Land.DARK,Vector3(0.48,1.39,-1.47),Vector3(0.55,0.49,0.62))
+        land.model(vehicle,"b",Land.DARK,Vector3(0,0.94,-0.61),Vector3(1.17,0.14,0.15))
+        vehicle.position=Vector3(3,0.07,9)
+    quality()
+    weather()
+    sync_scene()
+
+func quality():
+    sun.shadow_enabled=not light_mode
+    get_viewport().scaling_3d_scale=0.7 if light_mode else 1.0
+    get_viewport().msaa_3d=Viewport.MSAA_DISABLED if light_mode else Viewport.MSAA_2X
+
+func spot(i):
+    if i==3 or zone==0:return SPOTS[i]
+    var center=Vector2(0,-19)
+    var a=SPOTS[i]-center
+    var b=Vector2(a.x/39,a.y/23.5).rotated(zone*0.59)
+    if absf(b.x)<0.12:b.x=0.14
+    return center+b*Vector2(39,23.5)
+
+func bed(p)->float:
+    var r=Vector2(p.x/39,(p.y+19)/23.5).length_squared()
+    return -0.07+5*(r-1) if r<1 else 0.06
+
+func sync_scene():
+    basin.sync(volumes[zone]/VOL[zone])
+    for i in 4:
+        crates[i].visible=uncovered(i) and not (found[zone] & (1<<i))
+    if not pier and flooded(pos):
+        pos=SELL
+        routing=""
+        notify("Вода поднялась. Ты снова на берегу.")
+    var floor_y=0.095 if pier else bed(pos)
+    if riding:
+        vehicle.position=Vector3(pos.x,floor_y,pos.y)
+        vehicle.rotation.y=yaw
+    camera.position=Vector3(pos.x,floor_y+(1.97 if riding else 1.55),pos.y)
+    if follow_water and at_edge() and not riding and volumes[zone]>0 and routing=="":
+        pitch=draw_angle()
+    camera.rotation=Vector3(pitch,yaw,0)
+    if riding:
+        camera.position+=Vector3(0,1.42,3.8).rotated(Vector3.UP,yaw)
+        camera.rotation.x=clampf(pitch-0.31,-0.87,-0.16)
+    bucket.visible=not riding and not shop_panel.visible and not dip_mesh.visible
+    rain_particles.position=camera.position+Vector3.UP*4
+    bucket.update_pose(0,tank/capacity(),speed)
+
+func uncovered(i)->bool:
+    return volumes[zone]<=0 or bed(spot(i))>basin.surface.position.y+0.035
+
+func flooded(p)->bool:
+    return volumes[zone]>0 and bed(p)<basin.surface.position.y+0.026
+
+func at_edge()->bool:
+    return pier and pos.y<=TIP+1.05 and absf(pos.x)<1.17
+
+func can_draw()->bool:
+    if not at_edge() or riding or volumes[zone]<=0:return false
+    var ray=-camera.global_basis.z
+    if ray.y>=-0.02 or ray.z>=-0.02:return false
+    var eye=camera.global_position
+    var deck_hit=eye+ray*((0.095-eye.y)/ray.y)
+    if deck_hit.z>TIP or absf(deck_hit.x)>=1.25:return false
+    var exit_x=eye.x+ray.x*(TIP-eye.z)/ray.z
+    if absf(exit_x)>1.21:return false
+    var hit=eye+ray*((basin.surface.position.y-eye.y)/ray.y)
+    var target=Vector2(hit.x,hit.z)
+    return hit.z<TIP and pos.distance_to(target)<3.6 and bed(target)<basin.surface.position.y
+
+func aim():
+    if not at_edge() or volumes[zone]<=0:return
+    pos=DOCK
+    yaw=0
+    follow_water=true
+    sync_scene()
+
+func draw_angle():
+    var depth=1.645-basin.surface.position.y
+    return -atan2(depth,minf(2.2,0.57+volumes[zone]/VOL[zone]*4.0))
+
+func walk(q:Vector2):
+    if absf(q.x)>37 or q.y>27 or q.y< -43:return
+    var next=pier
+    if pier:
+        if q.y>=5.4:next=false
+        elif absf(q.x)>1.12 or q.y<TIP+0.012:return
+    elif q.y<5.4 and q.y>TIP-0.25 and absf(q.x)<1.65:
+        if pos.y>=5.4 and absf(q.x)<1.12:next=true
+        else:return
+    if not next:
+        if flooded(q):return
+        if absf(q.x+17)<1.36 and q.y> -3 and q.y<5.53:return
+        if absf(q.x-11)<3.1 and q.y < -24.9 and q.y> -25.7:return
+        if absf(absf(q.x-11)-2)<0.76 and absf(q.y+23)<2.1:return
+        if absf(absf(q.x)-7)<2.33 and q.y>5.38 and q.y<11.2:return
+        if levels[4] and absf(q.x)<2.8 and absf(q.y-18)<2.8:return
+        if levels[2] and absf(q.x-2.35)<1.0 and absf(q.y-6)<1.0:return
+        if zone==3:
+            for i in 5:
+                if absf(q.x-(-14+i*6))<2.77 and absf(q.y+26+i%2*6)<2.61:return
+    pier=next
+    pos=q
+
+func _physics_process(delta):
+    if not loaded or shop_panel.visible:return
+    var move=Input.get_vector("move_left","move_right","move_forward","move_back")
+    if joystick_vector.length()>0.09:move=joystick_vector
+    if move.length()>0.05:
+        routing=""
+        follow_water=false
+    if routing!="":follow_water=false
+    var dir=move.rotated(-yaw)
+    var pace=SPEED[selected] if riding else 5.2
+    if routing!="":
+        var goal=DOCK if routing=="dock" else SELL
+        var corner=Vector2(0,5.8)
+        if routing=="sell":
+            goal=corner if pier else Vector2(-7,5.18)
+        elif not pier and (absf(pos.x)>0.09 or pos.y>6):
+            goal=corner
+        var delta_pos=goal-pos
+        if delta_pos.length()<0.11 and ((pier and routing=="dock") or (not pier and routing=="sell")):
+            routing=""
+            pos=goal
+            yaw=0 if pier else PI
+            pitch=-0.18
+            if pier and not riding:aim()
+            sync_scene()
+            return
+        dir=delta_pos.normalized()
+        pace=minf(pace*1.48,delta_pos.length()/maxf(delta,0.001))
+        yaw=lerp_angle(yaw,atan2(-dir.x,-dir.y),minf(delta*8,1))
+        pitch=-0.15
+    elif Input.is_action_pressed("sprint"):pace*=1.35
+    var prev=pos
+    var step=dir*pace*delta
+    walk(pos+Vector2(step.x,0))
+    walk(pos+Vector2(0,step.y))
+    speed=prev.distance_to(pos)/maxf(delta,0.001)
+    if speed<0.01 and routing!="":routing=""
+    sync_scene()
+
+func shortcut():
+    if routing!="":
+        routing=""
+    elif pier:
+        routing="sell"
+    elif near_sale():
+        routing="dock"
+    else:
+        pos=Vector2(0,5.8)
+        yaw=0
+        pitch=-0.16
+        sync_scene()
+        notify("У начала пирса")
+    _reset_controls()
+
+func route():
+    if routing!="":routing=""
+    elif not pier and not near_sale() and (absf(pos.x)>1.25 or pos.y>5.9):
+        pos=Vector2(0,5.8)
+        yaw=0
+        pitch=-0.16
+        notify("Возвращение к началу пирса")
+    elif pier and (tank>0 or volumes[zone]<=0):routing="sell"
+    else:routing="dock"
+    _reset_controls()
+    sync_scene()
+
+func near_sale():return pos.distance_to(SELL)<2.7
+
+func toggle_car():
+    if levels[5]==0:
+        show_page(0)
+        return
+    riding=not riding
+    follow_water=false
+    routing=""
+    if not riding:
+        vehicle.position=Vector3(3,0.07,9)
+        notify("Пешком • транспорт на стоянке")
+    else:notify(CARS[selected]+" • управляй джойстиком")
+    sync_scene()
+    update_ui()
+
+func capacity()->float:return CAPS[levels[0]]*[1,1.25,1.5,2,2][levels[5]]
+func price()->float:return 12*(1+0.35*levels[1])*(1.0+0.05*zone+0.15*sin(clock*TAU/120))
+func rate()->float:return POWER[levels[2]]*(1+levels[4]*0.5)
+func daily_id()->int:return int(Time.get_unix_time_from_system()/86400)
+func needed()->float:return 0.5*pow(4,mini(orders,12)) if orders<13 else 20000000.0*(orders-12)
+func reward()->float:return maxf(12,needed()*6)
+func cleared(i)->bool:return volumes[i]<=0 and found[i]!=0
+func finished()->bool:
+    for i in 5:
+        if not cleared(i):return false
+    return true
+
+func take_water(wanted:float,auto_sale=false)->float:
+    var amount=minf(volumes[zone],wanted)
+    if not auto_sale:amount=minf(amount,maxf(0,capacity()-tank))
+    if amount<=0:return 0
+    if volumes[zone]-amount<0.000001:amount=volumes[zone]
+    volumes[zone]=maxf(0,volumes[zone]-amount)
+    var income=0.0
+    if auto_sale:
+        income=amount*price()*(0.5+levels[3]*0.15)
+        total+=amount
+        day_sold+=amount
+        cash+=income
+    else:tank+=amount
+    if volumes[zone]<=0:
+        rain=0
+        notify("Вода ушла! "+("Открой карту" if found[zone] else "Найди сундук на дне"))
+        xp+=50
+        _save_game()
+    return income
+
+func pump(delta):
+    if not levels[2] or volumes[zone]<=0:return
+    if levels[3]>0:take_water(rate()*delta,true)
+    elif at_edge() and not riding:take_water(rate()*delta)
+
+var last_seen=0.0
+func offline():
+    if last_seen<=0 or not levels[4] or not levels[3]:return 0.0
+    var dt=clampf(Time.get_unix_time_from_system()-last_seen,0,levels[4]*1200)
+    return take_water(rate()*dt*0.25,true)
+
+func nearest()->int:
+    var idx=-1
+    var best=999.0
+    for i in 4:
+        if not crates[i].visible:continue
+        var distance=pos.distance_to(spot(i))
+        if distance<best:
+            best=distance
+            idx=i
+    return idx
+
+func nearby()->int:
+    if pier:return -1
+    var i=nearest()
+    if i<0:return -1
+    return i if pos.distance_to(spot(i))<(4.2 if riding and selected==4 else 1.85) else -1
+
+func action_press():
+    if routing!="":
+        routing=""
+        return
+    var i=nearby()
+    if i>=0:
+        found[zone]|=1<<i
+        xp+=15*(i+1)
+        cash+=VOL[zone]*0.03*(i+1)
+        sound("chest")
+        notify(RELICS[zone*4+i]+"  •  "+RARITY[i]+"  +"+num(VOL[zone]*0.03*(i+1))+" ₽")
+        sync_scene()
+        _save_game()
+    elif near_sale():
+        if tank<=0:show_page(2)
+        else:
+            var gain=tank*price()
+            cash+=gain
+            total+=tank
+            day_sold+=tank
+            tank=0
+            xp+=3
+            notify("Приёмщик Антон: «Беру!»  +"+num(gain)+" ₽")
+            sound("sell")
+            _save_game()
+    elif pos.distance_to(Vector2(7,5))<2.8:show_page(0)
+    elif volumes[zone]<=0:show_page(1 if found[zone] else 2)
+    elif pier and tank>=capacity()-0.00001:route()
+    elif at_edge() and riding:toggle_car()
+    elif at_edge() and not can_draw():aim()
+    elif can_draw() and tank<capacity()-0.00001:
+        if t-last_scoop<0.7:return
+        take_water(maxf(0.25,capacity()/3))
+        last_scoop=t
+        var ray=-camera.global_basis.z
+        var hit=camera.position+ray*((basin.surface.position.y-camera.position.y)/ray.y)
+        dip_target=hit
+        dip_origin=camera.to_global(Vector3(0,-0.23,-0.63))
+        basin.water.set_shader_parameter("impact",Vector2(hit.x,hit.z+19))
+        bucket.motion=0.96
+        sound("scoop")
+        sync_scene()
+    else:route()
+    update_ui()
+
+func purchase(i):
+    if levels[i]>=COST[i].size():return
+    if i==3 and levels[2]==0:
+        notify("Сначала купи насос")
+        return
+    var cost=COST[i][levels[i]]
+    if cash<cost:
+        notify("Не хватает "+num(cost-cash)+" ₽")
+        return
+    cash-=cost
+    levels[i]+=1
+    if i==5:selected=levels[5]
+    xp+=8
+    if i>=2:build()
+    sound("buy")
+    _save_game()
+    show_page(0)
+    notify(ITEMS[i]+"  •  "+benefit(i,levels[i]))
+
+func change_site(i):
+    last_scoop=-10.0
+    follow_water=false
+    dip_mesh.hide()
+    if i>0 and not cleared(i-1) and not visited[i]:return
+    zone=i
+    visited[i]=true
+    rain=0
+    dry=88
+    routing=""
+    riding=false
+    pier=true
+    pos=Vector2(0,-16)
+    yaw=0
+    pitch=-0.35
+    build()
+    _close_shop()
+    notify(NAMES[i]+"  •  "+num(volumes[i])+" л")
+    _save_game()
+
+func _process(delta):
+    if not loaded:return
+    t+=delta
+    var elapsed=t-last_scoop
+    if elapsed<2:basin.water.set_shader_parameter("age",elapsed-0.32)
+    dip_mesh.visible=elapsed<0.68 and not shop_panel.visible and not riding and at_edge() and routing==""
+    if dip_mesh.visible:
+        var w=sin(PI*elapsed/0.68)
+        dip_mesh.position=dip_origin.lerp(dip_target,w)+Vector3.UP*0.12*sin(2*PI*elapsed/0.68)
+        dip_mesh.rotation.x=-0.65*w
+        dip_mesh.get_child(3).visible=elapsed>=0.32
+    bucket.visible=not riding and not shop_panel.visible and not dip_mesh.visible
+    clock=fmod(clock+delta,240)
+    tick+=delta
+    autosave+=delta
+    note_time-=delta
+    if note_time<=0:message.text=""
+    if volumes[zone]>0:
+        if rain>0:
+            rain=maxf(0,rain-delta)
+            volumes[zone]=minf(VOL[zone],volumes[zone]+delta*minf(10,VOL[zone]/20000))
+        else:
+            dry-=delta
+            if dry<=0:
+                dry=randf_range(92,155)
+                rain=randf_range(9,18)
+                notify("Ливень • уровень воды растёт")
+        pump(delta)
+    ambience.mix_scene(delta,muted,rain>0,riding and speed>0.1,volumes[zone]>0 and levels[2] and (levels[3] or at_edge()),pier or bed(pos)<0)
+    land.animate(t,levels[2]>0 and volumes[zone]>0 and (levels[3] or at_edge()))
+    for i in 4:
+        if crates[i].visible:
+            crates[i].get_child(4).position.y=1.35+sin(t*3)*0.15
+            crates[i].get_child(4).rotation.y=t*1.6
+    bucket.update_pose(delta,tank/capacity(),speed)
+    if tick>=0.15:
+        tick=0
+        weather()
+        sync_scene()
+        update_ui()
+    if autosave>=10:
+        reset_day()
+        autosave=0
         _save_game()
 
-    basin.sync(lake / START_LAKE)
-    bucket.update_pose(delta,tank/_capacity(),Vector2(player.velocity.x,player.velocity.z).length())
+var visited=[true,false,false,false,false]
+func _save_game()->bool:
+    if not loaded:return false
+    var file=FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
+    if not file:return false
+    var data={"version":20,"time":Time.get_unix_time_from_system()}
+    for key in ["zone","selected","volumes","levels","cash","tank","total","xp","orders","daily","clock","rain","dry","muted","light_mode","found","traded","visited","day_sold","day_stamp","target"]:
+        data[key]=get(key)
+    file.store_string(JSON.stringify(data))
+    file.close()
+    return DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE+".tmp"),ProjectSettings.globalize_path(SAVE))==OK
 
-    ui_clock += delta
-    if ui_clock >= 0.25:
-        ui_clock = 0.0
-        _refresh_ui()
-
-
-func _physics_process(delta: float) -> void:
-    if not is_instance_valid(player) or not is_instance_valid(camera_pivot):
+func load_progress():
+    for path in [SAVE,"user://savegame_v1.json","user://savegame.json"]:
+        if not FileAccess.file_exists(path):continue
+        var d=JSON.parse_string(FileAccess.get_file_as_string(path))
+        if not d is Dictionary:continue
+        if path==SAVE:
+            if d.get("version")!=20:continue
+            zone=clampi(int(d.zone),0,4)
+            last_seen=float(d.time)
+            day_sold=float(d.get("day_sold",0))
+            day_stamp=int(d.get("day_stamp",0))
+            target=float(d.get("target",0.5))
+            for key in ["xp","orders","daily"]:set(key,int(d[key]))
+            for key in ["clock","rain","dry"]:set(key,float(d[key]))
+            muted=d.muted
+            light_mode=d.light_mode
+            for i in 5:
+                found[i]=int(d.found[i])
+                traded[i]=int(d.traded[i])
+                volumes[i]=clampf(float(d.volumes[i]),0,VOL[i])
+                visited[i]=d.visited[i]
+            for i in 6:levels[i]=clampi(int(d.levels[i]),0,COST[i].size())
+            selected=clampi(int(d.get("selected",levels[5])),mini(1,levels[5]),levels[5])
+        else:
+            zone=2
+            visited=[true,true,true,false,false]
+            volumes[2]=clampf(float(d.get("lake",1000000)),0,1000000)
+            levels[0]=clampi(int(d.get("cap_index",0)),0,8)
+            levels[1]=clampi(int(d.get("filter_level",0)),0,5)
+            levels[2]=clampi(int(d.get("pump_level",0)),0,3)
+        tank=clampf(float(d.get("tank",0)),0,capacity())
+        cash=maxf(0,float(d.get("cash",0)))
+        total=maxf(0,float(d.get("total",d.get("sold",0))))
         return
 
-    # Пока открыт магазин, персонаж не должен продолжать движение по инерции.
-    if is_instance_valid(shop_panel) and shop_panel.visible:
-        player.velocity.x = 0.0
-        player.velocity.z = 0.0
-        if not player.is_on_floor():
-            player.velocity.y -= 18.0 * delta
-        elif player.velocity.y < 0.0:
-            player.velocity.y = 0.0
-        player.move_and_slide()
-        return
-
-    var keyboard_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-    var move_input := joystick_vector if joystick_vector.length() > 0.05 else keyboard_input
-    if move_input.length() > 1.0:
-        move_input = move_input.normalized()
-
-    var forward := -camera_pivot.global_basis.z
-    var right := camera_pivot.global_basis.x
-    forward.y = 0.0
-    right.y = 0.0
-    forward = forward.normalized()
-    right = right.normalized()
-
-    var direction := (right * move_input.x + forward * -move_input.y).normalized()
-    var speed := 6.0 if Input.is_action_pressed("sprint") else 4.3
-    player.velocity.x = direction.x * speed
-    player.velocity.z = direction.z * speed
-
-    if not player.is_on_floor():
-        player.velocity.y -= 18.0 * delta
-    elif player.velocity.y < 0.0:
-        player.velocity.y = 0.0
-
-    player.move_and_slide()
-
-    # Ограничиваем игровую зону, но не телепортируем персонажа по высоте:
-    # высоту теперь корректно определяет физика CharacterBody3D.
-    player.global_position.x = clampf(player.global_position.x, -38.0, 38.0)
-    player.global_position.z = clampf(player.global_position.z, -10.0, 28.0)
-
-    camera_pivot.rotation = Vector3(pitch, yaw, 0.0)
-
+func sound(key):
+    if muted:return
+    if not sounds.has(key):
+        var stream=AudioStreamWAV.new()
+        stream.format=AudioStreamWAV.FORMAT_16_BITS
+        stream.mix_rate=22050
+        var data=PackedByteArray()
+        var noise=0.0
+        for j in 8800:
+            var f=j/22050.0
+            noise=lerpf(noise,randf_range(-1,1),0.29)
+            var v=noise*exp(-f*6.0)+sin(TAU*f*(390+600*f))*exp(-f*12)*0.29
+            if key!="scoop":
+                var hz=1280 if key=="sell" else (890 if key=="buy" else 610)
+                v=(sin(TAU*f*hz)+0.4*sin(TAU*f*hz*2.52))*exp(-f*16)*0.38
+            var value=int(v*13000)
+            data.append(value&255)
+            data.append((value>>8)&255)
+        stream.data=data
+        var speaker=AudioStreamPlayer.new()
+        speaker.stream=stream
+        add_child(speaker)
+        sounds[key]=speaker
+    sounds[key].play()
 
 func _unhandled_input(event: InputEvent) -> void:
     if shop_panel.visible and not event is InputEventKey:
@@ -180,6 +687,9 @@ func _unhandled_input(event: InputEvent) -> void:
         _apply_look(event.relative)
 
     elif event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode == KEY_TAB:show_page(0)
+        if event.keycode == KEY_E and not shop_panel.visible:action_press()
+        if event.keycode == KEY_R and not shop_panel.visible:route()
         if event.keycode == KEY_ESCAPE and is_instance_valid(shop_panel) and shop_panel.visible:
             _close_shop()
 
@@ -203,6 +713,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+    if what==NOTIFICATION_APPLICATION_PAUSED:
+        paused_at=Time.get_unix_time_from_system()
+    if what==NOTIFICATION_APPLICATION_RESUMED and loaded and paused_at>0:
+        last_seen=paused_at
+        paused_at=0.0
+        var gain=offline()
+        if gain>0:
+            notify("Доход станции  +"+num(gain)+" ₽")
+            _save_game()
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
         _reset_controls()
     if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -231,295 +750,10 @@ func _add_key_action(action_name: String, key_codes: Array) -> void:
         key_event.physical_keycode = int(key_code)
         if not InputMap.action_has_event(action_name, key_event):
             InputMap.action_add_event(action_name, key_event)
-
-
-# -----------------------------------------------------------------------------
-# Мир
-# -----------------------------------------------------------------------------
-
-func _build_world() -> void:
-    var world_environment := WorldEnvironment.new()
-    var environment := Environment.new()
-    active_environment = environment
-    environment.background_mode = Environment.BG_SKY
-
-    var sky := Sky.new()
-    var sky_material := ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color(0.12, 0.35, 0.62)
-    sky_material.sky_horizon_color = Color(0.70, 0.82, 0.91)
-    sky_material.ground_bottom_color = Color(0.10, 0.16, 0.13)
-    sky_material.ground_horizon_color = Color(0.42, 0.52, 0.42)
-    sky_material.sun_angle_max = 18.0
-    sky.sky_material = sky_material
-
-    environment.sky = sky
-    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.67, 0.77, 0.88)
-    environment.ambient_light_energy = 0.72
-    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    world_environment.environment = environment
-    add_child(world_environment)
-
-    var sun := DirectionalLight3D.new()
-    sun_light = sun
-    sun.name = "Sun"
-    sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-    sun.light_energy = 1.15
-    sun.shadow_enabled = true
-    sun.directional_shadow_max_distance = 65.0
-    add_child(sun)
-
-    # Основание и берег.
-    _make_box_body("Terrain", Vector3(0, -0.305, 51.75), Vector3(190, 0.7, 94.5), Color(0.17, 0.34, 0.20))
-    _make_box_body("Sandy shore", Vector3(0, -0.03, 10.5), Vector3(150, 0.20, 12.0), Color(0.58, 0.48, 0.32))
-    _make_box_body("Gravel path", Vector3(0, 0.035, 18.5), Vector3(150, 0.10, 4.0), Color(0.34, 0.32, 0.25))
-
-    add_child(basin)
-
-    # Невидимый береговой барьер не даёт игроку уйти с берега прямо по воде.
-    _make_invisible_wall("Shore barrier left", Vector3(-40.0, 0.75, 4.3), Vector3(76.0, 1.5, 0.5))
-    _make_invisible_wall("Shore barrier right", Vector3(40.0, 0.75, 4.3), Vector3(76.0, 1.5, 0.5))
-
-    _build_pier()
-    _make_kiosk(Vector3(-7.0, 0.0, 8.2), Color(0.10, 0.39, 0.56), "ПУНКТ ПРОДАЖИ")
-    _make_kiosk(Vector3(7.0, 0.0, 8.2), Color(0.62, 0.34, 0.13), "МАСТЕРСКАЯ")
-    _make_pump_station()
-    _build_trees_and_rocks()
-    _build_distant_hills()
-    for i in range(19):
-        var hill := MeshInstance3D.new()
-        var mesh := SphereMesh.new()
-        mesh.radial_segments = 12
-        mesh.rings = 6
-        hill.mesh = mesh
-        hill.scale = Vector3(30, 12 + sin(i * 1.7) * 7, 24)
-        hill.position = Vector3(-108 + i * 12, 0, -91 + cos(i * 2.4) * 6)
-        hill.material_override = _make_material(Color(0.16, 0.38 + sin(i) * 0.07, 0.35), 1.0)
-        add_child(hill)
-    for i in range(76):
-        _make_tree(Vector3(i * 2 - 76, 0, -81.0), 1.5 + cos(i) * 0.6)
-
-
-func _build_pier() -> void:
-    # Деревянный настил от берега к озеру.
-    for index in range(16):
-        var z := 6.5 - float(index) * 1.0
-        var plank_color := Color(0.39, 0.25, 0.15) if index % 2 == 0 else Color(0.46, 0.30, 0.18)
-        _make_box_body("Pier plank %02d" % index, Vector3(0.0, -0.07, z), Vector3(4.5, 0.28, 0.99), plank_color)
-
-    for z in [-8.0, -5.0, -2.0, 1.0, 4.0, 6.0]:
-        for x in [-2.0, 2.0]:
-            _make_box_body("Pier support", Vector3(x, -2.95, z), Vector3(0.24, 5.96, 0.24), Color(0.24, 0.15, 0.09))
-
-    # Низкие боковые ограждения защищают от случайного схода с настила.
-    _make_invisible_wall("Pier side left", Vector3(-2.33, 0.55, -2.25), Vector3(0.18, 1.1, 12.5))
-    _make_invisible_wall("Pier side right", Vector3(2.33, 0.55, -2.25), Vector3(0.18, 1.1, 12.5))
-    _make_invisible_wall("Pier end", Vector3(0.0, 0.55, -8.9), Vector3(4.7, 1.1, 0.18))
-
-    # Видимые столбики и канат вдоль начала пирса.
-    for z in [4.6, 1.5, -1.6]:
-        for x in [-2.18, 2.18]:
-            _make_box_visual("Pier post", Vector3(x, 0.72, z), Vector3(0.16, 1.1, 0.16), Color(0.29, 0.18, 0.10))
-
-
-func _make_pump_station() -> void:
-    _make_box_visual("Pump housing", Vector3(1.75, 0.52, 7.0), Vector3(0.9, 0.9, 0.8), Color(0.18, 0.23, 0.24))
-    var cylinder := MeshInstance3D.new()
-    var cylinder_mesh := CylinderMesh.new()
-    cylinder_mesh.top_radius = 0.30
-    cylinder_mesh.bottom_radius = 0.38
-    cylinder_mesh.height = 0.55
-    cylinder.mesh = cylinder_mesh
-    cylinder.position = Vector3(1.75, 1.21, 7.0)
-    cylinder.material_override = _make_material(Color(0.76, 0.48, 0.16), 0.45, 0.35)
-    add_child(cylinder)
-    _make_box_visual("Pump pipe", Vector3(1.75, 0.28, 6.1), Vector3(0.18, 0.16, 1.7), Color(0.46, 0.49, 0.48))
-
-
-func _build_trees_and_rocks() -> void:
-    for index in range(44):
-        var x := -72.0 + float(index) * 3.35
-        var variation := sin(float(index) * 1.73) * 2.1
-        var scale_value := 0.82 + float(index % 5) * 0.11
-        _make_tree(Vector3(x, 0.0, 21.0 + variation), scale_value)
-
-    for index in range(24):
-        var x := -58.0 + float(index) * 5.0
-        if absf(x) < 11.0:
-            continue
-        var z := 8.0 + sin(float(index) * 1.37) * 1.4
-        var rock := MeshInstance3D.new()
-        var rock_mesh := SphereMesh.new()
-        rock_mesh.radius = 0.65 + float(index % 3) * 0.18
-        rock_mesh.height = 0.65 + float(index % 3) * 0.18
-        rock.mesh = rock_mesh
-        rock.scale = Vector3(1.5, 0.65, 1.1)
-        rock.position = Vector3(x, 0.18, z)
-        rock.material_override = _make_material(Color(0.34, 0.36, 0.31), 0.95)
-        add_child(rock)
-
-
-func _build_distant_hills() -> void:
-    for index in range(9):
-        var hill := MeshInstance3D.new()
-        var hill_mesh := SphereMesh.new()
-        hill_mesh.radius = 1.0
-        hill_mesh.height = 2.0
-        hill.mesh = hill_mesh
-        hill.scale = Vector3(12.0 + float(index % 3) * 3.0, 3.0 + float(index % 2), 7.0)
-        hill.position = Vector3(-75.0 + float(index) * 19.0, 2.5, 43.0 + sin(float(index)) * 4.0)
-        hill.material_override = _make_material(Color(0.15, 0.28, 0.18), 1.0)
-        add_child(hill)
-
-
-func _make_tree(position_value: Vector3, scale_value: float) -> void:
-    var trunk := MeshInstance3D.new()
-    var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.radial_segments = 6
-    trunk_mesh.top_radius = 0.13 * scale_value
-    trunk_mesh.bottom_radius = 0.22 * scale_value
-    trunk_mesh.height = 2.1 * scale_value
-    trunk.mesh = trunk_mesh
-    trunk.position = position_value + Vector3(0.0, 1.05 * scale_value, 0.0)
-    trunk.material_override = _make_material(Color(0.25, 0.15, 0.08), 0.96)
-    add_child(trunk)
-
-    var crown := MeshInstance3D.new()
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radial_segments = 8
-    crown_mesh.rings = 4
-    crown_mesh.radius = 1.15 * scale_value
-    crown_mesh.height = 2.25 * scale_value
-    crown.mesh = crown_mesh
-    crown.position = position_value + Vector3(0.0, 2.55 * scale_value, 0.0)
-    crown.material_override = _make_material(Color(0.10, 0.31 + float(int(scale_value * 10.0) % 3) * 0.025, 0.16), 0.94)
-    add_child(crown)
-
-
-func _make_kiosk(position_value: Vector3, roof_color: Color, sign_text: String) -> void:
-    _make_box_body(sign_text + " building", position_value + Vector3(0.0, 1.0, 0.0), Vector3(2.8, 2.0, 1.8), Color(0.40, 0.28, 0.18))
-    _make_box_visual(sign_text + " roof", position_value + Vector3(0.0, 2.15, 0.0), Vector3(3.2, 0.30, 2.1), roof_color)
-    _make_box_visual(sign_text + " counter", position_value + Vector3(0.0, 0.78, -0.98), Vector3(1.9, 0.85, 0.12), Color(0.23, 0.18, 0.13))
-    _make_box_visual(sign_text + " sign", position_value + Vector3(0.0, 1.70, -1.0), Vector3(2.0, 0.42, 0.10), Color(0.10, 0.16, 0.18))
-
-    var sign := Label3D.new()
-    sign.rotation.y = PI
-    sign.text = sign_text
-    sign.font_size = 32
-    sign.pixel_size = 0.006
-    sign.position = position_value + Vector3(0.0, 1.69, -1.07)
-    sign.modulate = Color(0.96, 0.94, 0.83)
-    add_child(sign)
-
-
-func _make_box_body(label_text: String, position_value: Vector3, size_value: Vector3, color: Color) -> StaticBody3D:
-    var body := StaticBody3D.new()
-    body.name = label_text
-    body.position = position_value
-
-    var mesh_instance := MeshInstance3D.new()
-    var box_mesh := BoxMesh.new()
-    box_mesh.size = size_value
-    mesh_instance.mesh = box_mesh
-    mesh_instance.material_override = _make_material(color, 0.9)
-    body.add_child(mesh_instance)
-
-    var collision := CollisionShape3D.new()
-    var box_shape := BoxShape3D.new()
-    box_shape.size = size_value
-    collision.shape = box_shape
-    body.add_child(collision)
-    add_child(body)
-    return body
-
-
-func _make_box_visual(label_text: String, position_value: Vector3, size_value: Vector3, color: Color) -> MeshInstance3D:
-    var instance := MeshInstance3D.new()
-    instance.name = label_text
-    var box_mesh := BoxMesh.new()
-    box_mesh.size = size_value
-    instance.mesh = box_mesh
-    instance.position = position_value
-    instance.material_override = _make_material(color, 0.9)
-    add_child(instance)
-    return instance
-
-
-func _make_invisible_wall(label_text: String, position_value: Vector3, size_value: Vector3) -> void:
-    var wall := StaticBody3D.new()
-    wall.name = label_text
-    wall.position = position_value
-    var collision := CollisionShape3D.new()
-    var shape := BoxShape3D.new()
-    shape.size = size_value
-    collision.shape = shape
-    wall.add_child(collision)
-    add_child(wall)
-
-
-func _make_material(color: Color, roughness: float = 0.88, metallic: float = 0.0) -> StandardMaterial3D:
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = roughness
-    material.metallic = metallic
-    return material
-
-
-# -----------------------------------------------------------------------------
-# Игрок и управление
-# -----------------------------------------------------------------------------
-
-func _build_player() -> void:
-    player = CharacterBody3D.new()
-    player.name = "Player"
-    player.position = Vector3(0.0, 0.10, 5.85)
-    player.floor_snap_length = 0.25
-    player.safe_margin = 0.03
-    add_child(player)
-
-    var collision := CollisionShape3D.new()
-    var capsule := CapsuleShape3D.new()
-    capsule.radius = 0.32
-    capsule.height = 1.75
-    collision.shape = capsule
-    collision.position.y = 0.875
-    player.add_child(collision)
-
-    camera_pivot = Node3D.new()
-    camera_pivot.name = "CameraPivot"
-    camera_pivot.position.y = 1.55
-    player.add_child(camera_pivot)
-
-    camera = Camera3D.new()
-    camera.name = "FirstPersonCamera"
-    camera.fov = 78.0
-    camera.near = 0.08
-    camera.far = 220.0
-    camera_pivot.add_child(camera)
-    # Вызываем make_current уже после добавления камеры в дерево сцены.
-    camera.make_current()
-    print("OSUSHITEL 1.4: camera added to tree; current=%s" % str(camera.is_current()))
-
-
-func _verify_camera_activation() -> void:
-    if not is_instance_valid(camera):
-        push_error("OSUSHITEL 1.4: Camera3D was not created.")
-        return
-    if not camera.is_inside_tree():
-        push_error("OSUSHITEL 1.4: Camera3D is not inside the active scene tree.")
-        return
-
-    camera.make_current()
-    if camera.is_current():
-        print("OSUSHITEL 1.4: CAMERA_ACTIVE")
-    else:
-        push_error("OSUSHITEL 1.4: Camera3D could not become the active camera.")
-        _notify("Ошибка запуска: камера не активировалась. Проверь журнал Godot.")
-
-
 func _apply_look(delta_position: Vector2) -> void:
+    follow_water=false
     yaw -= delta_position.x * 0.0038
-    pitch = clampf(pitch - delta_position.y * 0.0035, -0.95, 0.62)
+    pitch = clampf(pitch - delta_position.y * 0.0035, -1.535, 0.85)
 
 
 func _update_joystick(screen_position: Vector2) -> void:
@@ -542,117 +776,6 @@ func _move_joystick_knob() -> void:
 # -----------------------------------------------------------------------------
 # Интерфейс
 # -----------------------------------------------------------------------------
-
-func _build_ui() -> void:
-    var canvas := CanvasLayer.new()
-    canvas.layer = 5
-    add_child(canvas)
-
-    var root := Control.new()
-    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    canvas.add_child(root)
-
-    var stats_panel := PanelContainer.new()
-    stats_panel.anchor_left = 0.0
-    stats_panel.anchor_right = 0.0
-    stats_panel.anchor_top = 0.0
-    stats_panel.anchor_bottom = 0.0
-    stats_panel.offset_left = 18.0
-    stats_panel.offset_top = 16.0
-    stats_panel.offset_right = 360.0
-    stats_panel.offset_bottom = 184.0
-    stats_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.09, 0.84), Color(0.30, 0.66, 0.68, 0.7), 16))
-    root.add_child(stats_panel)
-
-    var stats_margin := MarginContainer.new()
-    stats_margin.add_theme_constant_override("margin_left", 16)
-    stats_margin.add_theme_constant_override("margin_top", 12)
-    stats_margin.add_theme_constant_override("margin_right", 16)
-    stats_margin.add_theme_constant_override("margin_bottom", 12)
-    stats_panel.add_child(stats_margin)
-
-    stats_label = Label.new()
-    stats_label.add_theme_font_size_override("font_size", 18)
-    stats_label.add_theme_color_override("font_color", Color(0.92, 0.96, 0.94))
-    stats_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
-    stats_label.text = "Загрузка..."
-    stats_margin.add_child(stats_label)
-
-    message_label = Label.new()
-    message_label.anchor_left = 0.5
-    message_label.anchor_right = 0.5
-    message_label.anchor_top = 0.0
-    message_label.anchor_bottom = 0.0
-    message_label.offset_left = -390.0
-    message_label.offset_right = 390.0
-    message_label.offset_top = 22.0
-    message_label.offset_bottom = 70.0
-    message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    message_label.add_theme_font_size_override("font_size", 22)
-    message_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
-    message_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
-    message_label.add_theme_constant_override("shadow_offset_x", 2)
-    message_label.add_theme_constant_override("shadow_offset_y", 2)
-    message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    message_label.offset_left = -258
-    message_label.offset_right = 258
-    message_label.offset_top = 109
-    message_label.offset_bottom = 195
-    root.add_child(message_label)
-    guide = Label.new()
-    guide.set_anchors_preset(Control.PRESET_CENTER_TOP)
-    guide.offset_left = -255
-    guide.offset_right = 255
-    guide.offset_top = 20
-    guide.offset_bottom = 76
-    guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    guide.add_theme_stylebox_override("normal", _panel_style(Color("102d38ec"), Color("62c6bd"), 14))
-    guide.add_theme_font_size_override("font_size", 22)
-    root.add_child(guide)
-
-    _build_action_buttons(root)
-    _build_joystick(root)
-    _build_shop(root)
-
-
-func _build_action_buttons(root: Control) -> void:
-    action_buttons = VBoxContainer.new()
-    action_buttons.anchor_left = 1.0
-    action_buttons.anchor_right = 1.0
-    action_buttons.anchor_top = 1.0
-    action_buttons.anchor_bottom = 1.0
-    action_buttons.offset_left = -224.0
-    action_buttons.offset_right = -20.0
-    action_buttons.offset_top = -354.0
-    action_buttons.offset_bottom = -18.0
-    action_buttons.add_theme_constant_override("separation", 9)
-    root.add_child(action_buttons)
-
-    _add_action_button("НАБРАТЬ ВОДУ", _scoop, Color(0.08, 0.39, 0.48))
-    _add_action_button("₽  ПРОДАТЬ ВОДУ", _sell, Color(0.11, 0.42, 0.29))
-    _add_action_button("УЛУЧШЕНИЯ", _open_shop, Color(0.36, 0.29, 0.15))
-    _add_action_button("ПОГОДА", _show_weather, Color(0.24, 0.35, 0.44))
-    _add_action_button("СОХРАНИТЬ", _manual_save, Color(0.20, 0.27, 0.34))
-
-
-func _add_action_button(title: String, callback: Callable, color: Color) -> void:
-    var button := Button.new()
-    button.text = title
-    button.custom_minimum_size = Vector2(204.0, 58.0)
-    button.add_theme_font_size_override("font_size", 17)
-    button.add_theme_color_override("font_color", Color(0.97, 0.98, 0.96))
-    button.add_theme_color_override("font_hover_color", Color.WHITE)
-    button.add_theme_stylebox_override("normal", _button_style(color, 12))
-    button.add_theme_stylebox_override("hover", _button_style(color.lightened(0.12), 12))
-    button.add_theme_stylebox_override("pressed", _button_style(color.darkened(0.18), 12))
-    button.focus_mode = Control.FOCUS_NONE
-    button.pressed.connect(callback)
-    action_buttons.add_child(button)
-
-
 func _build_joystick(root: Control) -> void:
     joystick_base = Panel.new()
     joystick_base.anchor_left = 0.0
@@ -673,44 +796,6 @@ func _build_joystick(root: Control) -> void:
     joystick_knob.add_theme_stylebox_override("panel", _panel_style(Color(0.65, 0.85, 0.82, 0.70), Color(0.92, 1.0, 0.96, 0.85), 90))
     joystick_base.add_child(joystick_knob)
     _move_joystick_knob()
-
-
-func _build_shop(root: Control) -> void:
-    shop_overlay = ColorRect.new()
-    shop_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    shop_overlay.color = Color(0.01, 0.025, 0.035, 0.68)
-    shop_overlay.visible = false
-    shop_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-    root.add_child(shop_overlay)
-
-    shop_panel = PanelContainer.new()
-    shop_panel.anchor_left = 0.5
-    shop_panel.anchor_right = 0.5
-    shop_panel.anchor_top = 0.5
-    shop_panel.anchor_bottom = 0.5
-    shop_panel.offset_left = -260.0
-    shop_panel.offset_right = 260.0
-    shop_panel.offset_top = -325.0
-    shop_panel.offset_bottom = 325.0
-    shop_panel.visible = false
-    shop_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.085, 0.98), Color(0.34, 0.70, 0.67, 0.9), 18))
-    root.add_child(shop_panel)
-
-    var margin := MarginContainer.new()
-    margin.add_theme_constant_override("margin_left", 20)
-    margin.add_theme_constant_override("margin_top", 18)
-    margin.add_theme_constant_override("margin_right", 20)
-    margin.add_theme_constant_override("margin_bottom", 18)
-    shop_panel.add_child(margin)
-
-    var scroll := ScrollContainer.new()
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    margin.add_child(scroll)
-
-    shop_content = VBoxContainer.new()
-    shop_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    shop_content.add_theme_constant_override("separation", 5)
-    scroll.add_child(shop_content)
 
 
 func _panel_style(background: Color, border: Color, radius: int) -> StyleBoxFlat:
@@ -737,380 +822,320 @@ func _button_style(background: Color, radius: int) -> StyleBoxFlat:
     return style
 
 
-func _open_shop() -> void:
+const MINT="70eed1"
+const PAPER="effaf8"
+const AMBER="ffcc69"
+const BG="102b38"
+const TEAL="147969"
+const SUB="aad1d9"
+var budget:Label
+
+func num(x)->String:
+    if x>=1000000000:return String.num(x/1e9,2)+" млрд"
+    if x>=1000000:return String.num(x/1e6,2)+" млн"
+    if x>=10000:return String.num(x/1000,1)+" тыс."
+    return String.num(x,2)
+
+func place(c,x,y,w,h,ax=0.0,ay=0.0):
+    c.anchor_left=ax
+    c.anchor_right=ax
+    c.anchor_top=ay
+    c.anchor_bottom=ay
+    c.offset_left=x
+    c.offset_top=y
+    c.offset_right=x+w
+    c.offset_bottom=y+h
+    return c
+
+func label(parent,txt,size,c=PAPER,center=false):
+    var l=Label.new()
+    parent.add_child(l)
+    l.text=txt
+    l.add_theme_color_override("font_color",Color(c))
+    l.add_theme_font_size_override("font_size",size)
+    l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    if center:l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    return l
+
+func card(l):
+    l.add_theme_stylebox_override("normal",_panel_style(Color("09232fea"),Color("54818b"),14))
+    return l
+
+func btn(parent,txt,fn,c=BG,h=56):
+    var b=Button.new()
+    parent.add_child(b)
+    b.text=txt
+    b.focus_mode=Control.FOCUS_NONE
+    b.custom_minimum_size.y=h
+    b.add_theme_font_size_override("font_size",20)
+    b.add_theme_color_override("font_color",Color(PAPER))
+    b.add_theme_color_override("font_disabled_color",Color("95b9c3"))
+    for state in ["normal","hover","pressed","disabled"]:
+        var color=Color(c)
+        if state=="pressed":color=color.darkened(0.26)
+        if state=="hover":color=color.lightened(0.08)
+        if state=="disabled":color=Color("213a48")
+        b.add_theme_stylebox_override(state,_button_style(color,12))
+    b.pressed.connect(fn)
+    return b
+
+func interface():
+    var canvas=CanvasLayer.new()
+    add_child(canvas)
+    canvas.add_child(ui)
+    ui.theme=Theme.new()
+    ui.theme.default_font=preload("res://DejaVuSans.ttf")
+    ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    stats=place(card(label(ui,"",17)),26,20,350,125)
+    bar=ProgressBar.new()
+    ui.add_child(bar)
+    bar.show_percentage=false
+    bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    bar.add_theme_stylebox_override("background",_button_style(Color("244552"),5))
+    bar.add_theme_stylebox_override("fill",_button_style(Color(MINT),5))
+    place(bar,36,125,330,10)
+    status=place(card(label(ui,"",18,MINT,true)),-248,20,496,62,0.5)
+    dot=place(label(ui,"+",33,PAPER,true),-18,-26,36,52,0.5,0.5)
+    dot.add_theme_color_override("font_shadow_color",Color.BLACK)
+    _build_joystick(ui)
+    place(btn(ui,"Карта",show_page.bind(1)),-322,22,126,60,1)
+    place(btn(ui,"Станция",show_page.bind(0),TEAL),-186,22,158,60,1)
+    place(btn(ui,"Задания",show_page.bind(2)),-184,94,156,56,1)
+    ride=place(btn(ui,"Транспорт",toggle_car),-242,-245,214,58,1,1)
+    travel=place(btn(ui,"К берегу",shortcut),-242,-177,214,58,1,1)
+    action=place(btn(ui,"Набрать воду",action_press,TEAL),-242,-108,214,79,1,1)
+    ui.add_child(shop_panel)
+    shop_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    shop_panel.color=Color("061827d9")
+    shop_panel.hide()
+    var frame=Panel.new()
+    shop_panel.add_child(frame)
+    place(frame,-546,-322,1092,644,0.5,0.5)
+    frame.add_theme_stylebox_override("panel",_panel_style(Color("0b2230"),Color("42717b"),22))
+    label(frame,"ОСУШИТЕЛЬ    /    2.0",23,MINT).position=Vector2(28,19)
+    budget=place(label(frame,"",21,AMBER,true),295,10,530,48)
+    place(btn(frame,"В игру   ×",_close_shop,"245269"),886,11,184,56)
+    for i in 6:
+        place(btn(frame,["Станция","Карта","Задания","Коллекция","Настройки","Гараж"][i],show_page.bind(i)),22+i*176,80,167,56)
+    frame.add_child(menu)
+    place(menu,27,150,1038,454)
+    menu.add_theme_constant_override("separation",7)
+    message=place(card(label(ui,"",19,AMBER,true)),-392,-77,784,54,0.5,1)
+
+func notify(txt):
+    if not message:return
+    message.text=txt
+    message.show()
+    note_time=3.0
+
+func guide_to(goal,title):
+    var off=goal-pos
+    var a=wrapf(atan2(off.x,-off.y)+yaw,-PI,PI)
+    var arrow="↑" if absf(a)<0.4 else ("←" if a<0 else "→")
+    if absf(a)>2.6:arrow="↓"
+    return "%s   %s   ·   %d м" % [arrow,title,roundi(off.length())]
+
+func update_ui():
+    var pct=100*(1-volumes[zone]/VOL[zone])
+    bar.value=pct
+    var state="Дождь" if rain>0 else ("Ночь" if clock>130 and clock<230 else "Ясно")
+    stats.text="  %02d   %s\n  %s л   ·   %s%%   ·   %s\n  Бак  %s / %s л     %s ₽" % [zone+1,NAMES[zone],num(volumes[zone]),String.num(pct,1),state,num(tank),num(capacity()),num(cash)]
+    if levels[3]>0 and volumes[zone]>0:
+        stats.text=stats.text.replace(state,num(rate())+" л/с")
+    budget.text=num(cash)+" ₽     •     Уровень "+str(1+floori(xp/100.0))+"     •     "+str(xp)+" XP"
+    message.visible=note_time>0
+    var sell=tank>=capacity()-0.00001
+    var treasure=nearest()
+    var txt="К краю"
+    var g=guide_to(Vector2(0,5.8),"Пирс")
+    if pier:g=guide_to(DOCK,"Край пирса")
+    if sell:g=guide_to(SELL,"Киоск Антона")
+    ride.text="Выйти" if riding else ("Транспорт" if levels[5]==0 else CARS[selected])
+    travel.text="К берегу" if pier else ("К пирсу" if near_sale() else "На базу")
+    travel.visible=routing=="" and (not pier or not sell or volumes[zone]<=0) and not (not pier and not near_sale() and nearby()<0 and volumes[zone]>0 and pos.distance_to(Vector2(7,5))>=2.8)
+    if not pier and treasure>=0 and (not sell or volumes[zone]<=0):g=guide_to(spot(treasure),"Сундук")
+    if routing!="":
+        txt="Стоп"
+        g="В пути  •  "+("Пирс" if routing=="dock" else "Киоск")
+    elif nearby()>=0:
+        txt="Раскопать" if riding and selected==4 else "Открыть сундук"
+        g="Находка  •  "+RARITY[nearby()]
+    elif near_sale():
+        txt="Продать воду" if tank>0 else "Заказы"
+        if tank>0 or treasure<0:
+            g="Антон  •  "+num(price())+" ₽ за литр"
+    elif pos.distance_to(Vector2(7,5))<2.8:
+        txt="Мастерская"
+        g="Механик Вера  •  улучшения"
+    elif volumes[zone]<=0:
+        txt="Карта" if found[zone] else "Задания"
+        if pier:g="Вода ушла  •  вернись на берег"
+        elif treasure<0:g="Место исследовано  •  открой карту"
+        if finished():g="Победа  •  все пять водоёмов осушены"
+    elif sell and pier:txt="К киоску"
+    elif at_edge():
+        if riding:
+            txt="Выйти"
+            g="Выйди из транспорта"
+        elif can_draw():
+            txt="Набрать воду"
+            g="Вода в прицеле  •  набирай"
+        else:
+            txt="Навести"
+            g="Посмотри вниз за край настила"
+    elif not pier and not near_sale():txt="К пирсу" if absf(pos.x)<1.25 and pos.y<=5.9 else "На базу"
+    status.text=g
+    action.text=txt
+    dot.add_theme_color_override("font_color",Color(MINT if can_draw() else PAPER))
+
+func _close_shop():
+    shop_panel.hide()
     _reset_controls()
-    shop_overlay.visible = true
-    shop_panel.visible = true
-    _rebuild_shop()
+    sync_scene()
 
+func row(txt,caption,fn,enabled=true,h=58):
+    var line=HBoxContainer.new()
+    menu.add_child(line)
+    var l=label(line,txt,19)
+    l.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    l.clip_text=true
+    var b=btn(line,caption,fn,TEAL,h)
+    b.custom_minimum_size.x=282
+    b.disabled=not enabled
+    return b
 
-func _close_shop() -> void:
-    shop_overlay.visible = false
-    shop_panel.visible = false
+func benefit(i,n):
+    match i:
+        0:return num(CAPS[n])+" л"
+        1:return "+"+str(35*n)+"% к цене"
+        2:return num(POWER[n])+" л/с"
+        3:return "автопродажа "+str(50+15*n)+"%" if n else "в бак"
+        4:return "+"+str(n*50)+"% к насосу, офлайн "+str(n*20)+" мин"
+        5:return CARS[n]
+    return ""
 
-
-func _rebuild_shop() -> void:
-    if not is_instance_valid(shop_content):
-        return
-    for child in shop_content.get_children():
-        shop_content.remove_child(child)
+func show_page(index):
+    page=index
+    _reset_controls()
+    routing=""
+    speed=0
+    shop_panel.show()
+    bucket.hide()
+    message.hide()
+    note_time=0
+    for child in menu.get_children():
+        menu.remove_child(child)
         child.queue_free()
-
-    var header := Label.new()
-    header.text = "УЛУЧШЕНИЯ"
-    header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    header.add_theme_font_size_override("font_size", 24)
-    header.add_theme_color_override("font_color", Color(0.88, 0.96, 0.88))
-    shop_content.add_child(header)
-
-    var cash_label := Label.new()
-    cash_label.text = "Баланс: %s ₽   •   Бак: %s / %s л" % [_format_number(cash), _format_number(tank), _format_number(_capacity())]
-    cash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    cash_label.add_theme_font_size_override("font_size", 16)
-    cash_label.add_theme_color_override("font_color", Color(0.72, 0.85, 0.82))
-    shop_content.add_child(cash_label)
-
-    _add_shop_option("БАК", _capacity_description(), _capacity_button_text(), _buy_capacity, cap_index >= CAPACITIES.size() - 1, _next_capacity_cost())
-    _add_shop_option("ФИЛЬТРАЦИЯ", "Цена воды растёт на 35% от базовой.", _filter_button_text(), _buy_filter, filter_level >= 5, _next_filter_cost())
-    _add_shop_option("НАСОС", "Сам качает воду на пирсе.", _pump_button_text(), _buy_pump, pump_level >= 3, _next_pump_cost())
-
-    var close_button := Button.new()
-    close_button.text = "ЗАКРЫТЬ"
-    close_button.custom_minimum_size.y = 48.0
-    close_button.add_theme_font_size_override("font_size", 18)
-    close_button.add_theme_stylebox_override("normal", _button_style(Color(0.25, 0.31, 0.34), 10))
-    close_button.pressed.connect(_close_shop)
-    shop_content.add_child(close_button)
-    shop_content.move_child(close_button, 0)
-
-
-func _add_shop_option(title: String, description: String, button_text: String, callback: Callable, maxed: bool, cost: int) -> void:
-    var title_label := Label.new()
-    title_label.text = title
-    title_label.add_theme_font_size_override("font_size", 18)
-    title_label.add_theme_color_override("font_color", Color(0.94, 0.90, 0.72))
-    shop_content.add_child(title_label)
-
-    var description_label := Label.new()
-    description_label.text = description
-    description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    description_label.add_theme_font_size_override("font_size", 14)
-    description_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.82))
-    shop_content.add_child(description_label)
-
-    var button := Button.new()
-    button.text = button_text
-    button.custom_minimum_size.y = 48.0
-    button.add_theme_font_size_override("font_size", 16)
-    button.add_theme_stylebox_override("normal", _button_style(Color(0.10, 0.38, 0.39), 10))
-    button.add_theme_stylebox_override("disabled", _button_style(Color(0.19, 0.23, 0.24), 10))
-    button.disabled = maxed or cash < float(cost)
-    button.pressed.connect(callback)
-    shop_content.add_child(button)
-
-
-func _capacity_description() -> String:
-    return "Сейчас вмещает %s л." % _format_number(_capacity())
-
-
-func _capacity_button_text() -> String:
-    if cap_index >= CAPACITIES.size() - 1:
-        return "БАК УЛУЧШЕН ДО МАКСИМУМА"
-    return "Улучшить до %s л — %d ₽" % [_format_number(CAPACITIES[cap_index + 1]), CAP_COSTS[cap_index + 1]]
-
-
-func _filter_button_text() -> String:
-    if filter_level >= 5:
-        return "ФИЛЬТР УЛУЧШЕН ДО МАКСИМУМА"
-    return "Фильтр %d → %d — %d ₽" % [filter_level, filter_level + 1, FILTER_COSTS[filter_level + 1]]
-
-
-func _pump_button_text() -> String:
-    if pump_level >= 3:
-        return "НАСОС УЛУЧШЕН ДО МАКСИМУМА"
-    return "Насос %d → %d — %d ₽" % [pump_level, pump_level + 1, PUMP_COSTS[pump_level + 1]]
-
-
-func _next_capacity_cost() -> int:
-    return CAP_COSTS[cap_index + 1] if cap_index < CAPACITIES.size() - 1 else 0
-
-
-func _next_filter_cost() -> int:
-    return FILTER_COSTS[filter_level + 1] if filter_level < 5 else 0
-
-
-func _next_pump_cost() -> int:
-    return PUMP_COSTS[pump_level + 1] if pump_level < 3 else 0
-
-
-# -----------------------------------------------------------------------------
-# Игровая логика и экономика
-# -----------------------------------------------------------------------------
-
-func _capacity() -> float:
-    return CAPACITIES[clampi(cap_index, 0, CAPACITIES.size() - 1)]
-
-
-func _is_on_pier() -> bool:
-    if not is_instance_valid(player):
-        return false
-    return absf(player.global_position.x) <= 2.05 and player.global_position.z >= -8.7 and player.global_position.z <= 7.3
-
-
-func _is_near_station() -> bool:
-    if not is_instance_valid(player):
-        return false
-    # Пункт продажи расположен у синего киоска слева от пирса.
-    return Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(-7.0, 8.2)) <= 3.8
-
-
-func _scoop() -> void:
-    if not _is_on_pier():
-        _notify("Подойди к деревянному пирсу, чтобы набрать воду.")
-        return
-    if lake <= 0.0:
-        _notify("Озеро полностью осушено! Ты справился!")
-        return
-    if tank >= _capacity() - 0.0001:
-        _notify("Бак полон. Продай воду или увеличь бак.")
-        return
-
-    var scoop_amount := maxf(0.25, _capacity() * 0.20)
-    var amount := minf(minf(_capacity() - tank, scoop_amount), lake)
-    tank += amount
-    lake = maxf(0.0, lake - amount)
-    collected += amount
-    bucket.motion = 0.55
-    if lake <= 0.0:
-        _save_game()
-    _refresh_ui()
-    _notify("Набрано %.2f л воды." % amount)
-
-
-func _sell() -> void:
-    if not _is_near_station():
-        _notify("Продать воду можно на станции у берега.")
-        return
-    if tank <= 0.0001:
-        _notify("Бак пуст. Сначала набери воду на пирсе.")
-        return
-
-    var quality_multiplier := 1.0 + float(filter_level) * 0.35
-    var earned := tank * BASE_PRICE_PER_LITER * quality_multiplier
-    sold += tank
-    cash += earned
-    var sold_amount := tank
-    tank = 0.0
-    _save_game()
-    _refresh_ui()
-    _notify("Продано %.2f л. Получено +%.2f ₽." % [sold_amount, earned])
-
-
-func _buy_capacity() -> void:
-    if cap_index >= CAPACITIES.size() - 1:
-        return
-    var cost: int = CAP_COSTS[cap_index + 1]
-    if cash < float(cost):
-        _notify("Не хватает денег на новый бак.")
-        return
-    cash -= float(cost)
-    cap_index += 1
-    _after_purchase("Вместимость бака увеличена до %s л." % _format_number(_capacity()))
-
-
-func _buy_filter() -> void:
-    if filter_level >= 5:
-        return
-    var cost: int = FILTER_COSTS[filter_level + 1]
-    if cash < float(cost):
-        _notify("Не хватает денег на фильтр.")
-        return
-    cash -= float(cost)
-    filter_level += 1
-    _after_purchase("Фильтр улучшен. Цена воды выросла.")
-
-
-func _buy_pump() -> void:
-    if pump_level >= 3:
-        return
-    var cost: int = PUMP_COSTS[pump_level + 1]
-    if cash < float(cost):
-        _notify("Не хватает денег на насос.")
-        return
-    cash -= float(cost)
-    pump_level += 1
-    _after_purchase("Насос улучшен. Скорость: %.1f л/сек." % PUMP_RATES[pump_level])
-
-
-func _after_purchase(message: String) -> void:
-    _save_game()
-    _refresh_ui()
-    _rebuild_shop()
-    _notify(message)
-
-
-func _update_pump(delta: float) -> void:
-    if pump_level <= 0 or not _is_on_pier() or tank >= _capacity() or lake <= 0.0:
-        return
-    var amount := minf(minf(_capacity() - tank, lake), PUMP_RATES[pump_level] * delta)
-    tank += amount
-    lake = maxf(0.0, lake - amount)
-    collected += amount
-    if lake <= 0.0:
-        _save_game()
-
-
-func _update_weather(delta: float) -> void:
-    if lake <= 0.0:
-        raining = false
-        return
-    if raining:
-        rain_left -= delta
-        lake = minf(START_LAKE, lake + 10.0 * delta)
-        if rain_left <= 0.0:
-            raining = false
-            rain_timer = randf_range(42.0, 78.0)
-            _notify("Дождь закончился. Озеро пополнилось.")
+    for i in 6:
+        var b=menu.get_parent().get_child(i+3)
+        b.add_theme_stylebox_override("normal",_button_style(Color(TEAL if i==index else BG),12))
+    menu.add_theme_constant_override("separation",5 if page==0 else 7)
+    if page==0:
+        label(menu,"Вера  /  Насос качает у края пирса. Подключи трубы для работы по всей карте.",18,MINT)
+        for i in 6:
+            var n=levels[i]
+            var maxed=n>=COST[i].size()
+            var descr=ITEMS[i]+"  "+str(n)+"   •   "+benefit(i,n)
+            if not maxed:descr+="   →   "+benefit(i,n+1)
+            row(descr,"Максимум" if maxed else num(COST[i][n])+" ₽",purchase.bind(i),not maxed)
+        label(menu,"Транспорт увеличивает бак. На базе насос работает офлайн с 25% мощности.",17,SUB)
+    elif page==1:
+        label(menu,"КАМПАНИЯ ЗАВЕРШЕНА" if finished() else "Осуши водоём и открой хотя бы один сундук, чтобы продолжить.",20,AMBER)
+        for i in 5:
+            var ok=i==0 or cleared(i-1) or visited[i]
+            var title=("%02d   " % (i+1))+NAMES[i]+"   /   "+num(volumes[i])+" л   /   "+str(count_at(i))+" из 4"
+            if cleared(i):title+="   •  Пройдено"
+            row(title,"Ты здесь" if i==zone else ("Поехать" if ok else "Закрыто"),change_site.bind(i),i!=zone and ok,65)
+        label(menu,"Деньги, бак и техника путешествуют с тобой. Вода и находки у каждого места свои.",17,SUB)
+    elif page==2:
+        label(menu,"ЗАКАЗЫ   /   Продано "+num(total)+" л   •   Выполнено "+str(orders),21,AMBER)
+        row(["Антон","Кафе у озера","Фермер","Пожарная часть"][orders%4]+"  •  продай суммарно "+num(needed())+" л","Забрать "+num(reward())+" ₽",claim.bind(false),total>=needed())
+        row("Задание дня  •  продай "+num(day_target())+" л сегодня","Выполнено" if daily==daily_id() else "Получить "+num(day_target()*10)+" ₽",claim.bind(true),daily!=daily_id() and day_sold>=day_target())
+        var i=nearest()
+        label(menu,"РАЗВЕДКА   /   "+NAMES[zone],21,MINT)
+        label(menu,guide_to(spot(i),"Сундук") if i>=0 else ("Собраны все находки" if count_at(zone)==4 else "Спусти ещё воду, чтобы открылся сундук."),20)
+        label(menu,"Сойди на берег у начала пирса. Иди по сухому дну к цветному маяку.",18,SUB)
+        label(menu,"ДОСТИЖЕНИЯ   /   "+str(xp)+" XP",20,AMBER)
+        var awards=PackedStringArray()
+        for pair in [[total>0,"Первая сделка"],[levels[3]>0,"Автономная станция"],[count_all()>=10,"Кладоискатель"],[finished(),"Хозяин озёр"]]:
+            awards.append(("✓ " if pair[0] else "○ ")+pair[1])
+        label(menu,"     ".join(awards),17,SUB)
+    elif page==3:
+        label(menu,"НАХОДКИ   /   "+NAMES[zone]+"   •   Коллекция "+str(count_all())+" из 20",21,MINT)
+        for i in 4:
+            var known=found[zone] & (1<<i)
+            var done=traded[zone] & (1<<i)
+            row(RARITY[i]+"   /   "+(RELICS[zone*4+i] if known else "Не найдено"),"Продано" if done else "Продать "+num(value(i))+" ₽",trade.bind(i),known and not done,72)
+        label(menu,"Запись останется в коллекции после продажи. Меняй локацию на карте.",18,SUB)
+    elif page==5:
+        label(menu,"ГАРАЖ   /   "+CARS[selected]+"    •    Вместимость "+num(capacity())+" л",21,MINT)
+        for i in range(1,5):
+            row(CARS[i]+"   /   "+num(SPEED[i])+" м/с   •   "+["","ускоряет доставку","быстрее пешего хода","самый быстрый рейс","раскопки с 4 м"][i],"На стоянке" if selected==i else ("Выбрать" if i<=levels[5] else "Закрыто"),select_car.bind(i),i<=levels[5] and selected!=i,70)
+        label(menu,"Покупай транспорт на станции. Бонус к баку сохраняется при смене машины.",18,SUB)
     else:
-        rain_timer -= delta
-        if rain_timer <= 0.0:
-            raining = true
-            rain_left = randf_range(18.0, 32.0)
-            _notify("Начался дождь! Озеро пополняется на 10 л/сек.")
+        row("Снизить нагрузку на телефон","Экономный" if light_mode else "Красивый",toggle.bind(0))
+        row("Звуки игры","Выключены" if muted else "Включены",toggle.bind(1))
+        row("Автосохранение каждые 10 секунд","Сохранить сейчас",manual)
+        label(menu,"КАК ИГРАТЬ",21,MINT)
+        for line in ["Слева ходьба, справа обзор. На ПК — WASD, правая кнопка мыши, E и R.","На конце пирса наведи прицел на воду за жёлтой полосой. Нажми «Набрать воду».","«К берегу» ведёт к продаже. «К пирсу» возвращает к воде. Движение отменяет маршрут.","Стрелка показывает направление относительно взгляда. Сундуки видны на сухом дне.","Станция работает в текущей локации. Дождь пополняет только неосушенные водоёмы."]:
+            label(menu,line,18,SUB)
+    update_ui()
 
-
-func _update_day(delta: float) -> void:
-    day_clock += delta
-    if day_clock >= 180.0:
-        day_clock -= 180.0
-        days += 1
-        _notify("Наступил день %d. Станция продолжает работу." % days)
-        _save_game()
-
-    # Плавный цикл дня и ночи без тяжёлых постэффектов.
-    var daylight := 0.5 + 0.5*sin((day_clock / 180.0) * TAU)
-    if is_instance_valid(sun_light):
-        sun_light.rotation_degrees.x = lerpf(5.0, -62.0, daylight)
-        sun_light.light_energy = lerpf(0.07, 1.15, daylight)
-    if is_instance_valid(active_environment):
-        active_environment.ambient_light_energy = lerpf(0.48, 0.85, daylight)
-
-
-func _show_weather() -> void:
-    if raining:
-        _notify("Дождь: ещё %.0f сек. +10 л/сек." % rain_left)
+func count_at(i):
+    var n=0
+    for j in 4:
+        if found[i] & (1<<j):n+=1
+    return n
+func count_all():
+    var n=0
+    for i in 5:n+=count_at(i)
+    return n
+func value(i):return VOL[zone]*[0.04,0.1,0.2,0.5][i]
+func trade(i):
+    if not (found[zone] & (1<<i)) or traded[zone] & (1<<i):return
+    traded[zone]|=1<<i
+    cash+=value(i)
+    sound("sell")
+    _save_game()
+    show_page(3)
+var day_sold=0.0
+var day_stamp=0
+var target=0.5
+func day_target():return target
+func claim(day):
+    if day:
+        if daily==daily_id() or day_sold<target:return
+        daily=daily_id()
+        cash+=target*10
     else:
-        _notify("Ясно. До дождя примерно %.0f сек." % rain_timer)
+        if total<needed():return
+        cash+=reward()
+        orders+=1
+    xp+=20
+    sound("sell")
+    _save_game()
+    show_page(2)
+func toggle(i):
+    if i==0:
+        light_mode=not light_mode
+        quality()
+    else:muted=not muted
+    _save_game()
+    show_page(4)
+func manual():
+    notify("Игра сохранена" if _save_game() else "Не удалось записать игру")
+func reset_day():
+    if day_stamp!=daily_id():
+        day_stamp=daily_id()
+        target=capacity()*2
+        day_sold=0
 
-
-func _refresh_ui() -> void:
-    if not is_instance_valid(stats_label):
-        return
-    var selling := tank >= _capacity() - 0.0001 or (tank > 0 and not _is_on_pier())
-    var target := Vector3(-7, 0, 7) if selling else Vector3(0, 0, 5.85)
-    var offset := target - player.position
-    offset.y = 0
-    var angle := wrapf(atan2(offset.x, -offset.z) + yaw, -PI, PI)
-    var arrow := "↑" if absf(angle) < 0.38 else ("←" if angle < 0 else "→")
-    if absf(angle) > 2.65:
-        arrow = "↓"
-    guide.text = "%s   %s   ·   %.0f м" % [arrow, "Синий киоск" if selling else "Пирс", offset.length()]
-    if selling and _is_near_station():
-        guide.text = "Нажми «Продать воду»"
-    elif not selling and _is_on_pier():
-        guide.text = "Нажми «Набрать воду»"
-    if lake <= 0:
-        guide.text = "Победа! Озеро осушено"
-        basin.sync(0.0)
-    var weather_text := "ДОЖДЬ" if raining else "ЯСНО"
-    var pump_text := "ВЫКЛ" if pump_level == 0 else "УР.%d" % pump_level
-    var drained_percent := (1.0 - clampf(lake / START_LAKE, 0.0, 1.0)) * 100.0
-    stats_label.text = "ОЗЕРО  %s л\nБАК  %.2f / %.2f л\nБАЛАНС  %.2f ₽\nФИЛЬТР %d/5   НАСОС %s\n%s   •   ДЕНЬ %d\nОСУШЕНО  %.2f%%" % [
-        _format_number(lake), tank, _capacity(), cash, filter_level, pump_text, weather_text, days, drained_percent
-    ]
-
-
-func _format_number(value: float) -> String:
-    return String.num(value, 2)
-
-
-func _notify(message: String) -> void:
-    if not is_instance_valid(message_label):
-        return
-    message_label.text = message
-    var timer := get_tree().create_timer(3.0)
-    timer.timeout.connect(_clear_message.bind(message))
-
-
-func _clear_message(expected_message: String) -> void:
-    if is_instance_valid(message_label) and message_label.text == expected_message:
-        message_label.text = ""
-
-
-# -----------------------------------------------------------------------------
-# Сохранение
-# -----------------------------------------------------------------------------
-
-func _manual_save() -> void:
-    if _save_game():
-        _notify("Игра сохранена")
-
-func _save_game() -> bool:
-    var data := {
-        "version": 2,
-        "lake": lake,
-        "tank": tank,
-        "cash": cash,
-        "cap_index": cap_index,
-        "filter_level": filter_level,
-        "pump_level": pump_level,
-        "collected": collected,
-        "sold": sold,
-        "days": days,
-        "rain_timer": rain_timer,
-        "raining": raining,
-        "rain_left": rain_left,
-        "day_clock": day_clock
-    }
-    var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-    if file == null:
-        push_warning("Не удалось записать сохранение: %s" % FileAccess.get_open_error())
-        return false
-    file.store_string(JSON.stringify(data))
-    file.close()
-    return true
-
-
-func _load_game() -> void:
-    # Поддерживаем и старое имя файла, чтобы прогресс 1.0 не потерялся.
-    var load_path := SAVE_PATH
-    if not FileAccess.file_exists(load_path) and FileAccess.file_exists("user://savegame.json"):
-        load_path = "user://savegame.json"
-    if not FileAccess.file_exists(load_path):
-        return
-
-    var file := FileAccess.open(load_path, FileAccess.READ)
-    if file == null:
-        push_warning("Не удалось открыть сохранение.")
-        return
-
-    var parsed: Variant = JSON.parse_string(file.get_as_text())
-    file.close()
-    if typeof(parsed) != TYPE_DICTIONARY:
-        push_warning("Сохранение повреждено. Начинаем новую игру.")
-        return
-
-    var data: Dictionary = parsed
-    cap_index = clampi(int(data.get("cap_index", 0)), 0, CAPACITIES.size() - 1)
-    filter_level = clampi(int(data.get("filter_level", 0)), 0, 5)
-    pump_level = clampi(int(data.get("pump_level", 0)), 0, 3)
-    lake = clampf(float(data.get("lake", START_LAKE)), 0.0, START_LAKE)
-    tank = clampf(float(data.get("tank", 0.0)), 0.0, _capacity())
-    cash = maxf(0.0, float(data.get("cash", 0.0)))
-    collected = maxf(0.0, float(data.get("collected", 0.0)))
-    sold = maxf(0.0, float(data.get("sold", 0.0)))
-    days = maxi(1, int(data.get("days", 1)))
-    rain_timer = maxf(1.0, float(data.get("rain_timer", 45.0)))
-    raining = bool(data.get("raining", false))
-    rain_left = maxf(0.0, float(data.get("rain_left", 0.0)))
-    day_clock = clampf(float(data.get("day_clock", 45.0)), 0.0, 179.99)
+func select_car(i):
+    if i<1 or i>levels[5]:return
+    selected=i
+    riding=false
+    build()
+    _save_game()
+    show_page(5)

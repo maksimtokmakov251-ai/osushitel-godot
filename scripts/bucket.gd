@@ -15,7 +15,7 @@ func part(shape: Mesh, p: Vector3, color: String) -> MeshInstance3D:
     mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     mat.emission_enabled = true
     mat.emission = mat.albedo_color
-    mat.emission_energy_multiplier = 0.24
+    mat.emission_energy_multiplier = 0.10
     node.material_override = mat
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     node.mesh = shape
@@ -73,9 +73,9 @@ func _ready() -> void:
 func update_pose(delta: float, ratio: float, speed: float) -> void:
     step += delta * speed * 2.45
     motion = maxf(0,motion-delta)
-    var t := 1.0-motion/0.55
+    var t := maxf(0,1.0-motion/0.55)
     var dip := sin(t*PI)
-    position = Vector3(sin(step*0.5)*0.013,-0.246+0.009*sin(step)-0.115*dip,-0.63-0.09*dip)
+    position = Vector3(sin(step*0.5)*0.013,-0.236+0.009*sin(step)-0.115*dip,-0.63-0.09*dip)
     rotation.x = -0.07-0.36*dip
     rotation.z = 0.025*sin(step*0.5)
     fill.visible = ratio>0

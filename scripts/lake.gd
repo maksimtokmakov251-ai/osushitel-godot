@@ -6,6 +6,8 @@ const WATER := """
 shader_type spatial;
 render_mode cull_disabled;
 uniform float height;
+uniform vec2 impact;
+uniform float age=10.0;
 varying vec2 point;
 void vertex(){
     point = VERTEX.xz;
@@ -19,6 +21,12 @@ void fragment(){
     vec3 blue = mix(vec3(0.06,0.65,0.54),vec3(0.009,0.19,0.33),smoothstep(0.0,3.8,d));
     blue += vec3(0.28,0.45,0.45)*smoothstep(1.82,1.98,wave);
     ALBEDO = mix(vec3(0.68,0.94,0.87),blue,smoothstep(0.03,0.16,d+wave*0.035));
+    float fresnel = pow(1.0-max(0.0,dot(NORMAL,VIEW)),3.0);
+    ALBEDO = mix(ALBEDO, vec3(0.29,0.64,0.74),fresnel*0.55);
+    float r=distance(point,impact);
+    float wavelet=abs(r-age*1.35);
+    float foam=(1.0-smoothstep(0.008,0.06,wavelet))*(1.0-smoothstep(0.05,1.2,age));
+    ALBEDO=mix(ALBEDO,vec3(0.81,1.0,0.98),foam);
     ROUGHNESS = 0.34;
     SPECULAR = 0.42;
 }
